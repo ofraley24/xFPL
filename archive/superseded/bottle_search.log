@@ -1,0 +1,54 @@
+
+######## target: fav_win  (test 2017/18-2025/26, n=15254, rate 0.5395)
+boost rounds: [14, 12, 1, 1, 20, 1, 1, 1, 32, 17, 1, 1, 71, 42, 9, 4, 73, 50]
+model         log loss    vs mkt   95% CI            later half (2021+)
+market         0.65080  +0.00000   [+0.00000, +0.00000]   +0.00000
+recal          0.65070  -0.00010   [-0.00045, +0.00024]   -0.00014
+pressure_ix    0.65124  +0.00045   [-0.00011, +0.00097]   -0.00009
+all_logit      0.65309  +0.00230   [+0.00097, +0.00365]   +0.00135
+gb2            0.65095  +0.00015   [-0.00011, +0.00040]   +0.00008
+gb3            0.65094  +0.00014   [-0.00011, +0.00038]   +0.00010
+null (6 shuffles): {'recal': (np.float64(-1e-05), np.float64(-5e-05)), 'pressure_ix': (np.float64(0.00048), np.float64(0.00035)), 'all_logit': (np.float64(0.00293), np.float64(0.00203)), 'gb2': (np.float64(-7e-05), np.float64(-0.00053)), 'gb3': (np.float64(-2e-05), np.float64(-0.0006))}
+pressure interactions, standardised coefs fitted on 2014-2020: {'intercept': np.float64(0.017), 'mkt_slope': np.float64(0.039), 'ix_title_late': np.float64(0.032), 'ix_title_rivalwon': np.float64(0.007), 'ix_title_rivaldrop': np.float64(-0.002), 'ix_race_prime': np.float64(-0.013), 'ix_race_last': np.float64(0.008), 'ix_title_gapclose': np.float64(0.004), 'ix_lastdrop_race': np.float64(0.019), 'ix_dogrel_late': np.float64(0.015), 'ix_dogdead': np.float64(-0.008)}
+
+######## target: draw  (test 2017/18-2025/26, n=15254, rate 0.2522)
+boost rounds: [1, 1, 7, 7, 6, 11, 4, 1, 4, 4, 1, 1, 34, 4, 15, 8, 1, 1]
+model         log loss    vs mkt   95% CI            later half (2021+)
+market         0.55452  +0.00000   [+0.00000, +0.00000]   +0.00000
+recal          0.55449  -0.00004   [-0.00026, +0.00017]   +0.00004
+pressure_ix    0.55534  +0.00082   [+0.00014, +0.00145]   +0.00046
+all_logit      0.55762  +0.00310   [+0.00176, +0.00445]   +0.00170
+gb2            0.55454  +0.00001   [-0.00011, +0.00015]   +0.00010
+gb3            0.55456  +0.00004   [-0.00008, +0.00016]   +0.00005
+null (6 shuffles): {'recal': (np.float64(0.00013), np.float64(6e-05)), 'pressure_ix': (np.float64(0.00046), np.float64(0.00032)), 'all_logit': (np.float64(0.00233), np.float64(0.00173)), 'gb2': (np.float64(4e-05), np.float64(-0.00012)), 'gb3': (np.float64(0.00013), np.float64(-0.0))}
+pressure interactions, standardised coefs fitted on 2014-2020: {'intercept': np.float64(-0.013), 'mkt_slope': np.float64(0.035), 'ix_title_late': np.float64(-0.042), 'ix_title_rivalwon': np.float64(-0.004), 'ix_title_rivaldrop': np.float64(0.009), 'ix_race_prime': np.float64(0.018), 'ix_race_last': np.float64(-0.001), 'ix_title_gapclose': np.float64(0.004), 'ix_lastdrop_race': np.float64(-0.013), 'ix_dogrel_late': np.float64(-0.032), 'ix_dogdead': np.float64(-0.052)}
+
+######## Betting at Pinnacle closing odds (no commission), test seasons 2017/18-2025/26
+  back favourite  all_logit    EV>0.00: n= 5875 ROI  +0.17% [-2.32, +2.65]  2021+: n=3021 +1.30%
+  back favourite  all_logit    EV>0.02: n= 4061 ROI  +0.13% [-2.67, +3.21]  2021+: n=1926 +1.20%
+  back favourite  all_logit    EV>0.05: n= 2235 ROI  -0.66% [-4.73, +3.58]  2021+: n=943 -4.34%
+  back favourite  pressure_ix  EV>0.00: n= 1285 ROI  -1.61% [-6.12, +2.85]  2021+: n=698 +0.14%
+  back favourite  pressure_ix  EV>0.02: n=  556 ROI  -4.63% [-11.63, +2.27]  2021+: n=205 +4.70%
+  back favourite  pressure_ix  EV>0.05: n=  297 ROI  -7.90% [-17.70, +1.97]  2021+: n=77 -2.58%
+  back favourite  gb2          EV>0.00: n=  791 ROI  +1.42% [-5.93, +8.53]  2021+: n=493 +4.02%
+  back favourite  gb2          EV>0.02: n=  224 ROI  -2.44% [-17.14, +11.40]  2021+: n=148 +4.95%
+  back favourite  gb2          EV>0.05: n=   31 ROI -38.16% [-72.39, -5.96]  2021+: n=31 -38.16%
+  back favourite  gb3          EV>0.00: n=  654 ROI  +1.89% [-5.77, +9.98]  2021+: n=427 +3.03%
+  back favourite  gb3          EV>0.02: n=  143 ROI -10.47% [-28.92, +7.11]  2021+: n=110 -5.45%
+  back favourite  gb3          EV>0.05: n=27
+  lay favourite   all_logit    EV<-0.05: n= 4865 ROI per backer stake +4.22% (before exchange commission/spread)
+  lay favourite   gb2          EV<-0.05: n=  948 ROI per backer stake -1.56% (before exchange commission/spread)
+  back draw       all_logit    EV>0.00: n= 5584 ROI  -2.08% [-6.45, +2.58]  2021+: n=2942 -1.18%
+  back draw       all_logit    EV>0.02: n= 4587 ROI  -2.69% [-7.14, +2.02]  2021+: n=2320 -1.47%
+  back draw       all_logit    EV>0.05: n= 3246 ROI  -3.26% [-8.95, +2.60]  2021+: n=1512 -6.19%
+  back draw       pressure_ix  EV>0.00: n= 2561 ROI  -2.90% [-8.98, +3.15]  2021+: n=1775 -3.93%
+  back draw       pressure_ix  EV>0.02: n=  405 ROI -11.03% [-29.45, +5.05]  2021+: n=227 -9.08%
+  back draw       pressure_ix  EV>0.05: n=  229 ROI -12.94% [-34.32, +10.38]  2021+: n=90 -2.51%
+  back draw       gb2          EV>0.00: n=  296 ROI  +2.02% [-16.61, +22.24]  2021+: n=294 +2.71%
+  back draw       gb2          EV>0.02: n=  147 ROI  -7.48% [-32.42, +19.43]  2021+: n=147 -7.48%
+  back draw       gb2          EV>0.05: n=   73 ROI -38.30% [-68.76, -5.24]  2021+: n=73 -38.30%
+  back draw       gb3          EV>0.00: n=  436 ROI  -2.44% [-17.74, +14.19]  2021+: n=137 -8.22%
+  back draw       gb3          EV>0.02: n=   61 ROI -43.39% [-73.71, -9.11]  2021+: n=53 -34.85%
+  back draw       gb3          EV>0.05: n=1
+  lay draw        all_logit    EV<-0.05: n= 6944 ROI per backer stake +4.11% (before exchange commission/spread)
+  lay draw        gb2          EV<-0.05: n=  963 ROI per backer stake +2.43% (before exchange commission/spread)

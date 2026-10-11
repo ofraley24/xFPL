@@ -1,0 +1,66 @@
+League-wide state multipliers (conditional on lambda, rel. to level):
+  pooled   -2:0.961 -1:1.003 +0:1.000 +1:0.981 +2:1.002
+  EPL        -2:0.924 -1:0.968 +0:1.000 +1:0.967 +2:0.975
+  Bundesliga -2:0.972 -1:1.013 +0:1.000 +1:1.068 +2:1.062
+  La_liga    -2:0.971 -1:1.031 +0:1.000 +1:0.956 +2:1.000
+  Ligue_1    -2:0.930 -1:0.980 +0:1.000 +1:0.956 +2:1.000
+  RFPL       -2:0.996 -1:0.998 +0:1.000 +1:1.012 +2:1.130
+  Serie_A    -2:0.989 -1:1.029 +0:1.000 +1:0.952 +2:0.914
+Time profile (pooled, rel. to 0-15): [1.    1.125 1.176 1.427 1.3   1.343 1.256]
+
+Tuning club multipliers on 2015-08 .. 2024-07 (training window):
+  delta=1.0   K=1.0   logloss vs M2L: +0.002981
+  delta=1.0   K=3.0   logloss vs M2L: +0.002092
+  delta=1.0   K=10.0  logloss vs M2L: +0.001123
+  delta=1.0   K=30.0  logloss vs M2L: +0.000437
+  delta=0.99  K=1.0   logloss vs M2L: +0.002992
+  delta=0.99  K=3.0   logloss vs M2L: +0.001980
+  delta=0.99  K=10.0  logloss vs M2L: +0.000907
+  delta=0.99  K=30.0  logloss vs M2L: +0.000272
+  delta=0.97  K=1.0   logloss vs M2L: +0.003863
+  delta=0.97  K=3.0   logloss vs M2L: +0.002306
+  delta=0.97  K=10.0  logloss vs M2L: +0.000841
+  delta=0.97  K=30.0  logloss vs M2L: +0.000198
+chosen on train: delta=0.97, K=30.0
+
+=== Training window 2015-08..2024-07: n=18411, draw rate 0.2520 ===
+model   1X2 logloss       RPS  draw logloss  mean P(D)
+M0          0.98366   0.19978       0.55806     0.2498
+M0rho       0.98364   0.19981       0.55830     0.2624
+M1          0.98350   0.19974       0.55801     0.2498
+M2          0.98351   0.19975       0.55801     0.2499
+M2L         0.98331   0.19971       0.55792     0.2498
+M3          0.98351   0.19975       0.55806     0.2500
+
+=== TEST 2024-08 onward (held out): n=4112, draw rate 0.2544 ===
+model   1X2 logloss       RPS  draw logloss  mean P(D)
+M0          0.98168   0.19835       0.56123     0.2397
+M0rho       0.98084   0.19830       0.56063     0.2518
+M1          0.98152   0.19832       0.56120     0.2398
+M2          0.98154   0.19832       0.56119     0.2398
+M2L         0.98173   0.19836       0.56138     0.2398
+M3          0.98142   0.19826       0.56139     0.2395
+
+Paired differences on TEST (negative = first model better), 95% bootstrap CI:
+  M2   vs M0rho 1X2 logloss   +0.000704  [-0.000181, +0.001575]  first better in 6.2%
+  M2   vs M0rho RPS           +0.000026  [-0.000066, +0.000113]  first better in 29.8%
+  M2   vs M0rho draw logloss  +0.000559  [-0.000297, +0.001426]  first better in 10.1%
+  M2L  vs M2    1X2 logloss   +0.000189  [-0.000248, +0.000654]  first better in 19.9%
+  M2L  vs M2    RPS           +0.000035  [-0.000035, +0.000112]  first better in 18.7%
+  M2L  vs M2    draw logloss  +0.000190  [-0.000136, +0.000515]  first better in 11.9%
+  M3   vs M2L   1X2 logloss   -0.000303  [-0.001073, +0.000452]  first better in 79.3%
+  M3   vs M2L   RPS           -0.000096  [-0.000247, +0.000048]  first better in 90.6%
+  M3   vs M2L   draw logloss  +0.000011  [-0.000565, +0.000624]  first better in 49.0%
+  M3   vs M0rho 1X2 logloss   +0.000589  [-0.000668, +0.001825]  first better in 16.9%
+  M3   vs M0rho RPS           -0.000036  [-0.000229, +0.000167]  first better in 63.2%
+  M3   vs M0rho draw logloss  +0.000760  [-0.000400, +0.001879]  first better in 10.7%
+
+Conditional regression on TEST: 1[draw] ~ logit P_M2L(D) + [logit P_M3(D) - logit P_M2L(D)]
+  intercept  +0.059  [-0.265, +0.388]
+  logit M2L  +0.981  [+0.694, +1.278]
+  club adj   +0.545  [-0.964, +2.163]
+
+Size of the club adjustment to P(draw), test window:
+  sd 0.0081, 5th pct -0.0137, 95th pct +0.0131, max |adj| 0.0296
+Size of the league-state adjustment (M2L - M0rho) to P(draw), test window:
+  mean -0.0120, sd 0.0044
