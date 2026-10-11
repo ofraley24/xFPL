@@ -9,3 +9,8 @@ requests==2.31.0
 matplotlib==3.7.0
 # Needed for the planned pipeline (not yet installed):
 # pyarrow
+
+# Pipeline venv (.venv, created with --system-site-packages on the anaconda interpreter)
+understatapi==0.7.1
+pyarrow==17.0.0
+tabulate

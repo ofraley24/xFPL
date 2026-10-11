@@ -12,3 +12,4 @@ understat/
 # Large derived outputs (regenerable)
 model_v1/matches_unified.csv
 data/
+.venv/
