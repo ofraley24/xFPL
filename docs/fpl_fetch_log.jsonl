@@ -12,3 +12,5 @@
 {"snapshot_utc": "20261020T084545Z", "season": "2026-27", "players_in_bootstrap": 668, "current_event": 7, "element_summaries": 668, "failed": []}
 {"snapshot_utc": "20261020T091706Z", "season": "2026-27", "players_in_bootstrap": 668, "current_event": 7, "element_summaries": 668, "failed": []}
 {"snapshot_utc": "20261020T095451Z", "season": "2026-27", "players_in_bootstrap": 668, "current_event": 7, "element_summaries": 668, "failed": []}
+{"source": "elite_ownership", "run_utc": "20261020T165822Z", "season": "2026-27", "gw": 7, "requests": 16201, "retries": 0, "standings_pages": 1200, "picks_cached": 14998, "complete": true, "top10k_managers": 10000, "top100k_sample_managers": 5000, "minutes": 59.5, "validation_one_draw_eo_mae": 0.0068, "validation_coverage_eo": 0.948}
+{"source": "elite_ownership", "run_utc": "20261020T175814Z", "season": "2026-27", "gw": 7, "requests": 1, "retries": 0, "standings_pages": 1200, "picks_cached": 14998, "complete": true, "top10k_managers": 10000, "top100k_sample_managers": 5000, "minutes": 1.0, "validation_one_draw_eo_mae": 0.0068, "validation_coverage_eo": 0.948}

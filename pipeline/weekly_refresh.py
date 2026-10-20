@@ -6,6 +6,7 @@
     python pipeline/weekly_refresh.py --full       # full crosswalk and ratings rebuild (reference check)
     python pipeline/weekly_refresh.py --no-fetch   # reuse the local Understat cache and FPL snapshots
     python pipeline/weekly_refresh.py --fresh-snapshot   # always take a new full FPL snapshot (auto_refresh.py)
+    python pipeline/weekly_refresh.py --no-elite   # skip the top-10k/100k ownership step (7)
 
 Steps (each timed; log in data/logs/weekly_refresh_<UTC>.log):
   1  FPL snapshot: reuse the latest full snapshot if it is under 12 h old, else take a new one (~5 min)
@@ -16,6 +17,10 @@ Steps (each timed; log in data/logs/weekly_refresh_<UTC>.log):
      season only (17 --current-only; earlier seasons are rated from their own deadline snapshots)
   5  features: scorer dataset (01), minutes (06), master (12)
   6  track record of finished forecasts (29), forecast (26: writes nothing unless every gate passes), stats sheet (27)
+  7  optional, after the forecast: top-10k/100k ownership and EO for the gameweek whose deadline passed last
+     (12_fetch_elite_ownership.py, docs/ELITE_OWNERSHIP.md). ~16k requests at 5/s, about an hour the first time
+     for a gameweek, seconds once cached; capped at --elite-minutes (default 100) and resumed by the next run.
+     Its exit code is logged and never fails the refresh
 Incremental steps were checked against the full rebuild on 2026-10-14 (identical files); run --full now and
 then to keep that true.
 """
@@ -112,6 +117,9 @@ def main():
     r.run("analysis/29_track_record.py")   # score forecasts whose gameweek has finished
     r.run("analysis/26_forecast.py")
     r.run("analysis/27_export_stats.py")
+    if fetch and "--no-elite" not in sys.argv:
+        mins = next((sys.argv[i + 1] for i, x in enumerate(sys.argv[:-1]) if x == "--elite-minutes"), "100")
+        r.run("pipeline/12_fetch_elite_ownership.py", "--max-minutes", mins, ok_codes=range(-64, 256))
     print(f"\ndone in {(time.time() - t0) / 60:.1f} min; log {r.log}")
 
 
