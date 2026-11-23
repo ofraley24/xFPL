@@ -15,6 +15,9 @@ last match), the forecast gates fail, nothing is published, and the next check t
 deadline is recorded in data/logs/auto_refresh_state.json, the newest forecast is copied into the website
 (../xfpl-web, if present) and deployed to Cloudflare Pages (`npm run deploy`; the site is public; a failed deploy
 is logged and does not fail the refresh), and a macOS notification is shown.
+A failed deploy is recorded as `deploy_pending` in the state file and retried at later checks (at most every
+30 minutes) until one succeeds or a new refresh deploys; on 2026-11-20 a passing network error at Cloudflare's
+login server left the site on GW9 for a week because nothing retried.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
 """
 import fcntl
@@ -40,6 +43,22 @@ def log(msg):
     print(line, flush=True)
     with open(LOGS / "auto_refresh.log", "a") as fh:
         fh.write(line + "\n")
+
+
+def deploy():
+    """Copy the newest forecast into the website and deploy it. Returns npm's exit code (None: no website)."""
+    if not WEB.exists():
+        return None
+    subprocess.run([NODE, "scripts/sync-data.mjs"], cwd=WEB, check=False)
+    # launchd's PATH lacks /usr/local/bin, where node, npm and npx live
+    env = {**os.environ, "PATH": f"{Path(NODE).parent}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
+    with open(LOGS / "deploy.log", "a") as fh:
+        return subprocess.run(["npm", "run", "deploy"], cwd=WEB, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
+
+
+def record_deploy(state, rc, deadline, now):
+    state["last_deploy_attempt_utc"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    state["deploy_pending"] = None if rc in (0, None) else deadline
 
 
 def notify(title, text):
@@ -86,6 +105,16 @@ def main():
            f"data_checked={prev and prev['data_checked']}; already done={done}" + ("; waiting after a failed attempt" if backoff else ""))
     if not ready or not time_ok or (done and not force) or (backoff and not force):
         log(f"waiting: {why}")
+        pending = state.get("deploy_pending")
+        last_d = state.get("last_deploy_attempt_utc")
+        if pending and not dry and (last_d is None or now - datetime.fromisoformat(last_d.replace("Z", "+00:00"))
+                                    >= timedelta(minutes=30)):
+            rc_d = deploy()
+            record_deploy(state, rc_d, pending, now)
+            log(f"deploy retry for the {pending} forecast: rc={rc_d} (log data/logs/deploy.log)")
+            if rc_d == 0:
+                notify("xFPL", "Site deployed (retry after a failed deploy)")
+            STATE.write_text(json.dumps(state, indent=1))
         return
     log(f"RUN: {why}")
     if dry:
@@ -95,17 +124,13 @@ def main():
     if rc == 0:
         state["done_deadline"] = nxt["deadline_time"]
         state["done_stage"] = "checked" if checked else "finished"
-        if WEB.exists():
-            subprocess.run([NODE, "scripts/sync-data.mjs"], cwd=WEB, check=False)
-            # launchd's PATH lacks /usr/local/bin, where node, npm and npx live
-            env = {**os.environ, "PATH": f"{Path(NODE).parent}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
-            with open(LOGS / "deploy.log", "a") as fh:
-                deploy_rc = subprocess.run(["npm", "run", "deploy"], cwd=WEB, env=env, stdout=fh,
-                                           stderr=subprocess.STDOUT).returncode
-            log(f"deploy rc={deploy_rc} (log data/logs/deploy.log)")
+        deploy_rc = deploy()
+        record_deploy(state, deploy_rc, nxt["deadline_time"], now)
+        if deploy_rc is not None:
+            log(f"deploy rc={deploy_rc} (log data/logs/deploy.log)" + ("" if deploy_rc == 0 else "; retried at later checks"))
         log(f"done: forecast for GW{nxt['id']} written")
-        notify("xFPL", f"GW{nxt['id']} forecast is ready" + ("" if not WEB.exists() or deploy_rc == 0
-                                                              else "; site deploy failed, see deploy.log"))
+        notify("xFPL", f"GW{nxt['id']} forecast is ready" + ("" if deploy_rc in (0, None)
+                                                              else "; site deploy failed, retrying every 30 min"))
     else:
         log(f"refresh failed (rc={rc}); will retry at the next check")
         if state.get("notified_fail") != nxt["deadline_time"]:
