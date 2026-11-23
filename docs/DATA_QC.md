@@ -1,4 +1,4 @@
-# Data QC report (2026-10-20)
+# Data QC report (2026-11-20)
 
 101/102 checks passed.
 
@@ -6,12 +6,12 @@
 
 | league     |   season_2026_fixtures |   played | last_played         |
 |:-----------|-----------------------:|---------:|:--------------------|
-| EPL        |                    380 |       70 | 2026-10-19 19:00:00 |
-| La_liga    |                    380 |       88 | 2026-10-19 19:00:00 |
-| Bundesliga |                    306 |       54 | 2026-10-18 15:30:00 |
-| Serie_A    |                    380 |       70 | 2026-10-19 18:45:00 |
-| Ligue_1    |                    306 |       63 | 2026-10-18 18:45:00 |
-| RFPL       |                    240 |       88 | 2026-10-19 16:30:00 |
+| EPL        |                    380 |      100 | 2026-11-07 15:00:00 |
+| La_liga    |                    380 |       98 | 2026-10-25 20:00:00 |
+| Bundesliga |                    306 |       63 | 2026-10-25 16:30:00 |
+| Serie_A    |                    380 |       80 | 2026-10-25 19:45:00 |
+| Ligue_1    |                    306 |       71 | 2026-10-25 16:15:00 |
+| RFPL       |                    240 |       96 | 2026-10-25 15:30:00 |
 
 ## Checks
 
@@ -28,9 +28,9 @@
 | C2 EPL team+date unique | PASS |  |
 | C3 EPL 2026 roster match_ids all played | PASS |  |
 | C3 EPL 2026 shot match_ids all played | PASS |  |
-| C4 EPL 2026 every played match has >=11 roster rows per side | PASS | 70/70 matches with rosters |
-| C5 EPL 2026 total goals: matches == team rows | PASS | 203 vs 203 |
-| C5 EPL 2026 shot goals+own goals == match goals | PASS | 203 vs 203 |
+| C4 EPL 2026 every played match has >=11 roster rows per side | PASS | 100/100 matches with rosters |
+| C5 EPL 2026 total goals: matches == team rows | PASS | 273 vs 273 |
+| C5 EPL 2026 shot goals+own goals == match goals | PASS | 273 vs 273 |
 | C6 EPL 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 EPL shot xG in [0,1] | PASS |  |
 | C7 EPL minutes in [0,130] | PASS |  |
@@ -45,9 +45,9 @@
 | C2 La_liga team+date unique | PASS |  |
 | C3 La_liga 2026 roster match_ids all played | PASS |  |
 | C3 La_liga 2026 shot match_ids all played | PASS |  |
-| C4 La_liga 2026 every played match has >=11 roster rows per side | PASS | 88/88 matches with rosters |
-| C5 La_liga 2026 total goals: matches == team rows | PASS | 270 vs 270 |
-| C5 La_liga 2026 shot goals+own goals == match goals | PASS | 270 vs 270 |
+| C4 La_liga 2026 every played match has >=11 roster rows per side | PASS | 98/98 matches with rosters |
+| C5 La_liga 2026 total goals: matches == team rows | PASS | 296 vs 296 |
+| C5 La_liga 2026 shot goals+own goals == match goals | PASS | 296 vs 296 |
 | C6 La_liga 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 La_liga shot xG in [0,1] | PASS |  |
 | C7 La_liga minutes in [0,130] | PASS |  |
@@ -62,9 +62,9 @@
 | C2 Bundesliga team+date unique | PASS |  |
 | C3 Bundesliga 2026 roster match_ids all played | PASS |  |
 | C3 Bundesliga 2026 shot match_ids all played | PASS |  |
-| C4 Bundesliga 2026 every played match has >=11 roster rows per side | PASS | 54/54 matches with rosters |
-| C5 Bundesliga 2026 total goals: matches == team rows | PASS | 199 vs 199 |
-| C5 Bundesliga 2026 shot goals+own goals == match goals | PASS | 199 vs 199 |
+| C4 Bundesliga 2026 every played match has >=11 roster rows per side | PASS | 63/63 matches with rosters |
+| C5 Bundesliga 2026 total goals: matches == team rows | PASS | 224 vs 224 |
+| C5 Bundesliga 2026 shot goals+own goals == match goals | PASS | 224 vs 224 |
 | C6 Bundesliga 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 Bundesliga shot xG in [0,1] | PASS |  |
 | C7 Bundesliga minutes in [0,130] | PASS |  |
@@ -79,9 +79,9 @@
 | C2 Serie_A team+date unique | PASS |  |
 | C3 Serie_A 2026 roster match_ids all played | PASS |  |
 | C3 Serie_A 2026 shot match_ids all played | PASS |  |
-| C4 Serie_A 2026 every played match has >=11 roster rows per side | PASS | 70/70 matches with rosters |
-| C5 Serie_A 2026 total goals: matches == team rows | PASS | 207 vs 207 |
-| C5 Serie_A 2026 shot goals+own goals == match goals | PASS | 207 vs 207 |
+| C4 Serie_A 2026 every played match has >=11 roster rows per side | PASS | 80/80 matches with rosters |
+| C5 Serie_A 2026 total goals: matches == team rows | PASS | 241 vs 241 |
+| C5 Serie_A 2026 shot goals+own goals == match goals | PASS | 241 vs 241 |
 | C6 Serie_A 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 Serie_A shot xG in [0,1] | PASS |  |
 | C7 Serie_A minutes in [0,130] | PASS |  |
@@ -96,9 +96,9 @@
 | C2 Ligue_1 team+date unique | PASS |  |
 | C3 Ligue_1 2026 roster match_ids all played | PASS |  |
 | C3 Ligue_1 2026 shot match_ids all played | PASS |  |
-| C4 Ligue_1 2026 every played match has >=11 roster rows per side | PASS | 63/63 matches with rosters |
-| C5 Ligue_1 2026 total goals: matches == team rows | PASS | 192 vs 192 |
-| C5 Ligue_1 2026 shot goals+own goals == match goals | **FAIL** | 188 vs 192 |
+| C4 Ligue_1 2026 every played match has >=11 roster rows per side | PASS | 71/71 matches with rosters |
+| C5 Ligue_1 2026 total goals: matches == team rows | PASS | 212 vs 212 |
+| C5 Ligue_1 2026 shot goals+own goals == match goals | **FAIL** | 208 vs 212 |
 | C6 Ligue_1 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 Ligue_1 shot xG in [0,1] | PASS |  |
 | C7 Ligue_1 minutes in [0,130] | PASS |  |
@@ -113,9 +113,9 @@
 | C2 RFPL team+date unique | PASS |  |
 | C3 RFPL 2026 roster match_ids all played | PASS |  |
 | C3 RFPL 2026 shot match_ids all played | PASS |  |
-| C4 RFPL 2026 every played match has >=11 roster rows per side | PASS | 88/88 matches with rosters |
-| C5 RFPL 2026 total goals: matches == team rows | PASS | 246 vs 246 |
-| C5 RFPL 2026 shot goals+own goals == match goals | PASS | 246 vs 246 |
+| C4 RFPL 2026 every played match has >=11 roster rows per side | PASS | 96/96 matches with rosters |
+| C5 RFPL 2026 total goals: matches == team rows | PASS | 262 vs 262 |
+| C5 RFPL 2026 shot goals+own goals == match goals | PASS | 262 vs 262 |
 | C6 RFPL 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 RFPL shot xG in [0,1] | PASS |  |
 | C7 RFPL minutes in [0,130] | PASS |  |
