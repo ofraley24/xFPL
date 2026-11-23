@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Fill EPL matches Understat has not published with FPL-Core-Insights data, in Understat's raw API format
+(pipeline/core_insights.py; validation docs/CORE_INSIGHTS_QC.md).
+
+Run by weekly_refresh.py only when the Understat fetch (01) failed, after the FPL tables (08) are built.
+A match is filled when FPL marks its fixture finished, Understat's cached matches.json has it unplayed (or it
+was filled before: refilled, so Core-Insights corrections come through) and Core-Insights has it finished.
+Writes shots/<id>.json, rosters/<id>.json, the match entry in matches.json and both teams' rows in teams.json,
+each marked "source": "core_insights", and lists every filled match in core_insights_fill.json next to them.
+When Understat is back, 01_fetch_understat.py refetches every listed match and empties the list.
+
+    python pipeline/01c_fill_from_core_insights.py            # current season
+    python pipeline/01c_fill_from_core_insights.py --dry-run  # report what would be filled
+"""
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import core_insights as CI  # noqa: E402
+from config import RAW_API  # noqa: E402
+
+DATA = CI.DATA
+MANIFEST = "core_insights_fill.json"
+
+
+def current_season():
+    snaps = sorted(p for p in (DATA / "raw" / "fpl_api").iterdir() if (p / "bootstrap.json").exists())
+    url = json.load(open(snaps[-1] / "bootstrap.json"))["game_config"]["settings"]["static_content_url"]
+    y = int(re.search(r"/(\d{4})_\d{2}/", url).group(1))
+    return str(y), f"{y}-{(y + 1) % 100:02d}", f"{y}-{y + 1}"
+
+
+def load_manifest(base):
+    p = base / MANIFEST
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    us_season, season, ci_season = current_season()
+    base = RAW_API / "EPL" / us_season
+    matches = json.loads((base / "matches.json").read_text())
+    teams = json.loads((base / "teams.json").read_text())
+    manifest = load_manifest(base)
+
+    fpl = pd.read_csv(DATA / "fpl" / "fpl_player_match.csv", low_memory=False)
+    fpl = fpl[(fpl.season == season) & fpl.fixture_finished.astype(bool)]
+    tx = pd.read_csv(DATA / "crosswalk" / "team_crosswalk.csv")
+    tx = tx[tx.season == season].set_index("us_team").fpl_team_id.to_dict()
+    # fixture teams from FPL's fixtures.json (fpl_player_match.team_id is the player's CURRENT club, so a
+    # transferred player's old rows name the wrong team)
+    snaps = sorted(p for p in (DATA / "raw" / "fpl_api").iterdir() if (p / "fixtures.json").exists())
+    fixture_of = {(int(x["team_h"]), int(x["team_a"])): int(x["id"])
+                  for x in json.loads((snaps[-1] / "fixtures.json").read_text()) if x.get("finished")}
+
+    todo = []
+    for m in matches:
+        if m.get("isResult") and m.get("source") != CI.SOURCE:
+            continue
+        h, a = tx.get(m["h"]["title"]), tx.get(m["a"]["title"])
+        f = fixture_of.get((h, a)) if h and a else None
+        if f is not None:
+            todo.append((m, f, h, a))
+    print(f"{season}: {len(todo)} EPL matches finished in FPL but not published by Understat")
+    if not todo:
+        return
+    sha = CI.update_repo()
+    M, S, P = CI.load_season(ci_season, sha)
+    M = M[M.finished.astype(str).str.lower().eq("true")]
+    ci_of = {(int(h), int(a)): r for h, a, r in zip(M.fpl_home, M.fpl_away, M.itertuples())}
+    pms = pd.read_csv(DATA / "understat_clean" / "EPL_player_match_stats.csv", low_memory=False)
+    pos_of_us = CI.last_us_positions(pms)
+    name_of_us = pms.drop_duplicates("player_id", keep="last").set_index("player_id").player.to_dict()
+    pcw = pd.read_csv(DATA / "crosswalk" / "player_crosswalk.csv")
+    us_of_code = dict(zip(pcw.code, pcw.us_player_id))
+    scale = CI.load_scale()
+
+    filled, missing = [], []
+    for m, f, h, a in todo:
+        cm = ci_of.get((h, a))
+        if cm is None:
+            missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f})")
+            continue
+        e, sj, rj, th, ta = CI.convert_match(int(m["id"]), m["h"], m["a"], m["datetime"], cm,
+                                             S[S.match_id == cm.match_id], P[P.match_id == cm.match_id],
+                                             fpl[fpl.fixture == f], us_of_code, pos_of_us, name_of_us, scale)
+        n_syn = sum(int(r["player_id"]) >= 90_000_000 for side in "ha" for r in rj[side].values())
+        filled.append((m, e, sj, rj, th, ta, cm, f, n_syn))
+    for x in missing:
+        print("  not in Core-Insights yet:", x)
+    for m, e, sj, rj, th, ta, cm, f, n_syn in filled:
+        print(f"  fill {m['id']} {m['h']['title']} {e['goals']['h']}-{e['goals']['a']} {m['a']['title']}  "
+              f"xG {float(e['xG']['h']):.2f}-{float(e['xG']['a']):.2f}  shots {len(sj['h'])}+{len(sj['a'])}  "
+              f"roster {len(rj['h'])}+{len(rj['a'])}" + (f"  ({n_syn} players new to Understat)" if n_syn else ""))
+    if dry:
+        print("dry run: nothing written")
+        return
+
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for m, e, sj, rj, th, ta, cm, f, n_syn in filled:
+        (base / "shots").mkdir(exist_ok=True)
+        (base / "rosters").mkdir(exist_ok=True)
+        (base / "shots" / f"{m['id']}.json").write_text(json.dumps(sj))
+        (base / "rosters" / f"{m['id']}.json").write_text(json.dumps(rj))
+        m.clear()
+        m.update(e)
+        for side, hist in (("h", th), ("a", ta)):
+            t = teams[str(e[side]["id"])]
+            t["history"] = [x for x in t["history"] if x["date"] != hist["date"]] + [hist]
+            t["history"].sort(key=lambda x: x["date"])
+        manifest[str(e["id"])] = {"ci_match_id": cm.match_id, "fpl_fixture": f, "commit": sha, "filled_utc": now,
+                                  "scale": scale, "players_new_to_understat": n_syn}
+    (base / "matches.json").write_text(json.dumps(matches))
+    (base / "teams.json").write_text(json.dumps(teams))
+    (base / MANIFEST).write_text(json.dumps(manifest, indent=1))
+    print(f"filled {len(filled)} matches; {len(manifest)} listed in {base / MANIFEST}")
+    if missing:
+        sys.exit(1)   # a finished FPL match with no data from either source: the forecast would be stale
+
+
+if __name__ == "__main__":
+    main()

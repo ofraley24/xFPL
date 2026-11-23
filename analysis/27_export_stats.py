@@ -38,6 +38,23 @@ def latest_bootstrap():
     return json.load(open(snaps[-1] / "bootstrap.json")), snaps[-1].name
 
 
+def standin(us_season):
+    """Understat match ids filled from FPL-Core-Insights (pipeline/01c_fill_from_core_insights.py)."""
+    p = DATA / "raw" / "understat_api" / "EPL" / str(us_season) / "core_insights_fill.json"
+    return set(json.loads(p.read_text())) if p.exists() else set()
+
+
+def standin_note(us_season, fill, round_of):
+    if not fill:
+        return None
+    p = DATA / "raw" / "understat_api" / "EPL" / str(us_season) / "core_insights_fill.json"
+    fx = sorted(v["fpl_fixture"] for v in json.loads(p.read_text()).values())
+    return {"matches": len(fill), "fpl_fixtures": fx, "rounds": sorted({int(round_of[f]) for f in fx if f in round_of}),
+            "note": "Understat is offline: these matches use Opta data from FPL-Core-Insights rescaled to Understat's "
+                    "xG level (docs/CORE_INSIGHTS_QC.md). xGChain and xGBuildup cover Understat's matches only; "
+                    "deep completions are pro-rated and PPDA uses the matches that have it."}
+
+
 def r(x, d=3):
     return None if x is None or (isinstance(x, float) and not np.isfinite(x)) else round(float(x), d)
 
@@ -75,6 +92,15 @@ def main():
                         usecols=["season", "match_id", "player_id", "player", "h_a"])
     names = names[names.season == us_season]
     kp = kp.merge(names, left_on=["match_id", "h_a", "player_assisted"], right_on=["match_id", "h_a", "player"])[["match_id", "player_id", "kp"]]
+    # matches filled from Core-Insights while Understat is offline have no assister names: their roster
+    # key_passes (Opta chances created) instead
+    fill = standin(us_season)
+    if fill:
+        rost = DATA / "raw" / "understat_api" / "EPL" / str(us_season) / "rosters"
+        ukp = pd.DataFrame([{"match_id": int(mid), "player_id": int(r["player_id"]), "kp": int(r["key_passes"])}
+                            for mid in fill for side in ("h", "a")
+                            for r in json.loads((rost / f"{mid}.json").read_text())[side].values()])
+        kp = pd.concat([kp[~kp.match_id.astype(str).isin(fill)], ukp[["match_id", "player_id", "kp"]]], ignore_index=True)
     u = cw.merge(ums, left_on=["us_match_id", "us_player_id"], right_on=["match_id", "player_id"], how="left") \
         .merge(per, on=["match_id", "player_id"], how="left").merge(kp, on=["match_id", "player_id"], how="left")
     ucols = {"shots": "shots", "uxg": "xG", "uxa": "xA", "xgchain": "xGChain", "xgbuildup": "xGBuildup", "npxg": "npxg",
@@ -145,7 +171,9 @@ def main():
                 "npxg": r(s.npxG), "npxga": r(s.npxGA), "cs": r((rows.missed == 0).sum(), 0),
                 "ppda": r(s.ppda_att / s.ppda_def) if s.ppda_def else None,
                 "oppda": r(s.ppda_allowed_att / s.ppda_allowed_def) if s.ppda_allowed_def else None,
-                "deep": r(s.deep, 0), "deep_allowed": r(s.deep_allowed, 0)}
+                # deep completions are missing for matches filled from Core-Insights: pro-rated from the others
+                "deep": r(s.deep * len(rows) / max(rows.deep.notna().sum(), 1), 0),
+                "deep_allowed": r(s.deep_allowed * len(rows) / max(rows.deep_allowed.notna().sum(), 1), 0)}
 
     teams = []
     for t in boot["teams"]:
@@ -167,6 +195,7 @@ def main():
                      "fx": "FPL's own expected stats (Opta)", "u": "Understat expected stats",
                      "dc_hits": "matches reaching the defensive-contribution threshold (DEF 10, MID/FWD 12)",
                      "ratings": "the model's pre-match attack/defence ratings and expected goals per fixture"},
+           "understat_standin": standin_note(us_season, fill, round_of),
            "players": players, "teams": teams}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"stats_{season}.json").write_text(json.dumps(doc, separators=(",", ":")))

@@ -4,7 +4,8 @@
 Caching: league-level tables (fixtures, team history, player totals) are
 re-fetched every run because they change weekly. Per-match shot and roster JSON
 is fetched once for each PLAYED match and cached, so reruns are cheap and
-resumable. Every run appends a record to docs/data_fetch_log.jsonl.
+resumable. Matches listed in core_insights_fill.json (filled from FPL-Core-Insights while Understat was
+offline, 01c_fill_from_core_insights.py) are refetched and leave the list. Every run appends a record to docs/data_fetch_log.jsonl.
 
 Usage:
     python pipeline/01_fetch_understat.py --seasons 2026
@@ -43,10 +44,14 @@ def fetch_league_season(client, league, season):
     dump(base / "players.json", lg.get_player_data(season=season))
     time.sleep(PAUSE)
     played = [m["id"] for m in matches if m.get("isResult")]
-    new = failed = 0
+    # matches filled from Core-Insights while Understat was offline (01c_fill_from_core_insights.py) are
+    # refetched once Understat publishes them, and then leave the list
+    fill_path = base / "core_insights_fill.json"
+    filled = json.loads(fill_path.read_text()) if fill_path.exists() else {}
+    new = failed = replaced = 0
     for mid in played:
         f_shots, f_roster = base / "shots" / f"{mid}.json", base / "rosters" / f"{mid}.json"
-        if f_shots.exists() and f_roster.exists():
+        if f_shots.exists() and f_roster.exists() and str(mid) not in filled:
             continue
         try:
             m = client.match(match=mid)
@@ -55,11 +60,15 @@ def fetch_league_season(client, league, season):
             dump(f_roster, m.get_roster_data())
             time.sleep(PAUSE)
             new += 1
+            if filled.pop(str(mid), None) is not None:
+                replaced += 1
+                fill_path.write_text(json.dumps(filled, indent=1))
         except Exception as e:  # keep going; the log records what is missing
             failed += 1
             print(f"  !! {league} {season} match {mid}: {e}", file=sys.stderr)
     return {"league": league, "season": season, "fixtures": len(matches),
             "played": len(played), "newly_fetched": new, "failed": failed,
+            "replaced_core_insights_fill": replaced, "still_core_insights_fill": len(filled),
             "last_played": max((m["datetime"] for m in matches if m.get("isResult")),
                                default=None)}
 

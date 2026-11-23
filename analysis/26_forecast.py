@@ -38,7 +38,7 @@ os.environ.setdefault("XFPL_RATINGS", str(DATA / "ratings_eval"))
 RATINGS = Path(os.environ["XFPL_RATINGS"])
 FORECASTS = DATA / "forecasts"
 POS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
-SCHEMA = 4   # 3: availability (p_start, p_sub), xP given a substitute appearance, the full mixture; 4: event probabilities
+SCHEMA = 5   # 3: availability (p_start, p_sub), xP given a substitute appearance, the full mixture; 4: event probabilities; 5: clean sheets in closed form (probs.cs, fixtures cs_home / cs_away)
 
 
 def load_mod(name, path):
@@ -221,8 +221,11 @@ def main():
     M = X13.load_model("live", season)
     full = X13.load(season)
     tr = full[full.season < season]
-    gate("G4 saved model's training data unchanged", X13.frame_hash(tr) == M["train_hash"],
-         f"model {M['tag']} {M['season']} commit {M['code_commit']}")
+    same = X13.frame_hash(tr) == M["train_hash"]
+    same_inputs = "train_hash_inputs" in M and X13.frame_hash(tr.drop(columns=X13.ID_COLS, errors="ignore")) == M["train_hash_inputs"]
+    gate("G4 saved model's training data unchanged", same or same_inputs,
+         f"model {M['tag']} {M['season']} commit {M['code_commit']}" +
+         ("" if same else "; identical apart from identifier columns " + ", ".join(X13.ID_COLS) if same_inputs else ""))
     lg = league_yellow_at(full, deadline)
     last_dl = full.deadline.max()
     gate("G4 league yellow rate helper reproduces the model's value at the last deadline",
@@ -264,6 +267,11 @@ def main():
     gate("G6 one prediction per player-fixture", out.xp.notna().all() and len(out) == len(d), f"{len(out):,} rows")
     gate("G6 xP finite and within [0, 25]", bool(np.isfinite(out.xp).all() and out.xp.between(0, 25).all()),
          f"range {out.xp.min():.2f}-{out.xp.max():.2f}")
+    # clean sheets in closed form (13_xp_model.simulate_fold) against the same simulation's sampled clean sheets:
+    # J x R = 1,000 draws per row, so a row's sampled share has s.e. <= 0.016
+    dcs = out.p_cs - out.e_cs
+    gate("G6 clean sheets: closed form agrees with the simulated ones", abs(dcs.mean()) < 0.005 and dcs.abs().max() < 0.08,
+         f"mean diff {dcs.mean():+.4f}, max abs diff {dcs.abs().max():.3f}")
     mx = out[out.in_xi.astype(bool)].xp.mean()
     gate("G6 mean xP of probable starters within [2.5, 4.5]", 2.5 <= mx <= 4.5, f"{mx:.3f}")
 
@@ -291,7 +299,7 @@ def main():
     print(f"simulating {len(S2):,} rows in {S2.sim_fixture.nunique():,} substitute copies ...", flush=True)
     res2, _, _ = X13.predict_rows(M, te2, np.random.default_rng(seed + 1), Pmin2, want_pmf=True)
     X13.J = J0
-    PROB_COLS = ["p_g1", "p_a1", "e_cs", "e_dc", "p_b1", "p_sv1", "e_yellow"]
+    PROB_COLS = ["p_g1", "p_a1", "e_cs", "p_cs", "e_dc", "p_b1", "p_sv1", "e_yellow"]
     sub = pd.concat([S2[["row", "focal"]], res2[["xp", "pmf", "e_minutes"] + PROB_COLS]], axis=1)
     sub = sub[sub.focal].set_index("row").sort_index()
     gate("G8 one substitute prediction per player-fixture", sub.index.is_unique and len(sub) == len(out))
@@ -326,6 +334,21 @@ def main():
     write(out, el, boot, fixtures, season, t, deadline, rounds, snap.name, M, gates)
 
 
+def understat_standin(season, fixtures):
+    """EPL matches whose Understat inputs come from FPL-Core-Insights (Understat offline; pipeline/01c), or None."""
+    p = DATA / "raw" / "understat_api" / "EPL" / season[:4] / "core_insights_fill.json"
+    fill = json.loads(p.read_text()) if p.exists() else {}
+    if not fill:
+        return None
+    fx = sorted(v["fpl_fixture"] for v in fill.values())
+    return {"matches": len(fill), "fpl_fixtures": fx,
+            "rounds": sorted({int(f["event"]) for f in fixtures if f["id"] in fx and f.get("event")}),
+            "scale": next(iter(fill.values()))["scale"],
+            "note": ("Understat is offline: shots, xG, xA and minutes for these matches come from FPL-Core-Insights "
+                     "(Opta via FotMob), rescaled to Understat's xG level; validated on 2025-26 in "
+                     "docs/CORE_INSIGHTS_QC.md")}
+
+
 def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, gates):
     FORECASTS.mkdir(parents=True, exist_ok=True)
     stem = f"forecast_{season}_gw{t:02d}_{snap_name}"
@@ -336,7 +359,7 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
     out["var_ale"] = out.var_total - out.var_epi
     keep = ["season", "round", "horizon", "fixture", "element", "code", "position", "team_id", "opp_id", "was_home",
             "kickoff_time", "in_xi", "xp", "var_total", "var_epi", "var_ale", "q10", "q25", "q50", "q75", "q90",
-            "p_ge2", "p_ge5", "p_ge10", "e_app", "e_goals", "e_assists", "e_cs", "e_gc_pts", "e_saves_pts", "e_bonus",
+            "p_ge2", "p_ge5", "p_ge10", "e_app", "e_goals", "e_assists", "e_cs", "p_cs", "p_cs_team", "e_gc_pts", "e_saves_pts", "e_bonus",
             "e_yellow", "e_red", "e_og", "e_pen_miss", "e_pen_saved", "e_minutes", "e_dc", "value", "xg_for_pi",
             "xg_against_pi", "p_none", "p_start", "p_sub", "flag_scale", "xp_sub", "e_minutes_sub", "xp_full",
             "q10_full", "q50_full", "q90_full", "p_ge5_full", "p_ge10_full"]
@@ -353,6 +376,8 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
 
     # team fixtures with expected goals (from the deadline ratings), one row per fixture
     tf = out.drop_duplicates(["fixture", "was_home"]).set_index(["fixture", "was_home"])
+    # the model's chance that the team concedes nothing in the full match (closed form, as the players' clean sheets)
+    tcs = out.groupby(["fixture", "was_home"]).p_cs_team.mean()
     fixtures_json = []
     for f in sorted((x for x in fixtures if not x["finished"] and x["event"] in rounds), key=lambda x: (x["event"], x["kickoff_time"])):
         h, a = tf.loc[(f["id"], True)] if (f["id"], True) in tf.index else None, tf.loc[(f["id"], False)] if (f["id"], False) in tf.index else None
@@ -363,7 +388,9 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
         xg_away = float(h.xg_against_pi) if h is not None else float(a.xg_for_pi)
         fixtures_json.append({"id": f["id"], "gw": f["event"], "home": f["team_h"], "away": f["team_a"],
                               "kickoff": pd.Timestamp(f["kickoff_time"]).strftime("%Y-%m-%dT%H:%MZ"),
-                              "xg_home": round(xg_home, 3), "xg_away": round(xg_away, 3)})
+                              "xg_home": round(xg_home, 3), "xg_away": round(xg_away, 3),
+                              "cs_home": round(float(tcs[(f["id"], True)]), 3) if (f["id"], True) in tcs.index else None,
+                              "cs_away": round(float(tcs[(f["id"], False)]), 3) if (f["id"], False) in tcs.index else None})
     r3 = lambda x: None if pd.isna(x) else round(float(x), 3)
     players = []
     for pid, g in out.sort_values("kickoff_time").groupby("element"):
@@ -382,9 +409,9 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
                                                                "bonus", "dc", "yellow", "red", "og", "pen_miss", "pen_saved")},
                           "pmf": pmf_json(r.pmf),
                           # event probabilities given a start, and given a substitute appearance (full model mixes them)
-                          "probs": {"g": r3(r.p_g1), "g2": r3(r.p_g2), "a": r3(r.p_a1), "cs": r3(r.e_cs), "dc": r3(r.e_dc),
+                          "probs": {"g": r3(r.p_g1), "g2": r3(r.p_g2), "a": r3(r.p_a1), "cs": r3(r.p_cs), "dc": r3(r.e_dc),
                                     "b": r3(r.p_b1), "b3": r3(r.p_b3), "sv": r3(r.p_sv1), "yc": r3(r.e_yellow)},
-                          "probs_sub": {"g": r3(r.p_g1_sub), "a": r3(r.p_a1_sub), "cs": r3(r.e_cs_sub), "dc": r3(r.e_dc_sub),
+                          "probs_sub": {"g": r3(r.p_g1_sub), "a": r3(r.p_a1_sub), "cs": r3(r.p_cs_sub), "dc": r3(r.e_dc_sub),
                                         "b": r3(r.p_b1_sub), "sv": r3(r.p_sv1_sub), "yc": r3(r.e_yellow_sub)},
                           "p_start": r3(r.p_start), "p_sub": r3(r.p_sub), "xp_sub": r3(r.xp_sub),
                           "full": {"xp": r3(r.xp_full), "q10": int(r.q10_full), "q50": int(r.q50_full),
@@ -401,6 +428,7 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
            "model": {k: M[k] for k in ("tag", "season", "code_commit", "train_hash", "created_utc")},
            "intervals": "not validated for sums over gameweeks (docs/HORIZON_RESULTS.md); per-fixture quantiles only",
            "gates": [{"name": n, "pass": p, "detail": dt} for n, p, dt in gates],
+           "understat_standin": understat_standin(season, fixtures),
            "teams": [{"id": tm["id"], "name": tm["name"], "short": tm["short_name"]} for tm in teams.values()],
            "fixtures": fixtures_json,
            "players": players}

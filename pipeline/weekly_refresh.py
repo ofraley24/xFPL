@@ -5,14 +5,19 @@
     python pipeline/weekly_refresh.py              # incremental (default), ~10 min
     python pipeline/weekly_refresh.py --full       # full crosswalk and ratings rebuild (reference check)
     python pipeline/weekly_refresh.py --no-fetch   # reuse the local Understat cache and FPL snapshots
+    python pipeline/weekly_refresh.py --no-fetch --core-insights   # ... and fill Understat gaps from Core-Insights
     python pipeline/weekly_refresh.py --fresh-snapshot   # always take a new full FPL snapshot (auto_refresh.py)
     python pipeline/weekly_refresh.py --no-elite   # skip the top-10k/100k ownership step (7)
 
 Steps (each timed; log in data/logs/weekly_refresh_<UTC>.log):
   1  FPL snapshot: reuse the latest full snapshot if it is under 12 h old, else take a new one (~5 min)
-  2  Understat: fetch the current season (only matches not yet cached), merge, clean, validate.
+  2  FPL tables from the latest full snapshot + validation (any failure stops the run)
+  3  Understat: fetch the current season (only matches not yet cached), merge, clean, validate.
+     If the fetch fails (Understat offline since November 2026), EPL matches FPL marks finished but Understat
+     has not published are filled from FPL-Core-Insights in Understat's format (01c_fill_from_core_insights.py,
+     docs/CORE_INSIGHTS_QC.md); the fill stops the run if a finished match is in neither source.
+     --no-fetch --core-insights fills from the local caches.
      A failed check stops the run only if it concerns the EPL (other leagues feed player history only)
-  3  FPL tables from the latest full snapshot + validation (any failure stops the run)
   4  match table, crosswalk (--incremental: only fixtures not yet matched), team ratings for the current
      season only (17 --current-only; earlier seasons are rated from their own deadline snapshots)
   5  features: scorer dataset (01), minutes (06), master (12)
@@ -91,8 +96,16 @@ def main():
     else:
         print(f"       reusing latest full FPL snapshot ({age:.1f} h old)")
 
+    # FPL tables first: they need no Understat data, and the Core-Insights fill reads them
+    r.run("pipeline/08_build_fpl_tables.py")
+    r.run("pipeline/09_validate_fpl.py")
+
     if fetch:
-        r.run("pipeline/01_fetch_understat.py", "--seasons", current_season_year())
+        if r.run("pipeline/01_fetch_understat.py", "--seasons", current_season_year(), ok_codes=range(-64, 256)):
+            print("       Understat fetch failed: filling unpublished EPL matches from FPL-Core-Insights")
+            r.run("pipeline/01c_fill_from_core_insights.py")
+    elif "--core-insights" in sys.argv:
+        r.run("pipeline/01c_fill_from_core_insights.py")
     r.run("pipeline/02_merge_understat.py")
     r.run("pipeline/02b_clean_understat.py")
     if r.run("pipeline/05_validate_data.py", ok_codes=(0, 1)):
@@ -102,9 +115,6 @@ def main():
             print("       Understat QC:", ln.strip("| ")[:110])
         if epl:
             r.fail("Understat QC failed for the EPL")
-
-    r.run("pipeline/08_build_fpl_tables.py")
-    r.run("pipeline/09_validate_fpl.py")
 
     r.run("pipeline/03_build_matches.py", "--source", "merged")
     r.run("pipeline/10_crosswalk_fpl_understat.py", *([] if full else ["--incremental"]))

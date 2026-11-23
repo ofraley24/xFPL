@@ -533,7 +533,7 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
                                       "p60", "e_dc", "p_g1", "p_g2")}
     pmf = np.zeros((n, PMF_HI - PMF_LO + 1), dtype=np.float32) if want_pmf else None
     if want_pmf:   # forecast mode: event probabilities for the website (counted from the same draws; evaluation output unchanged)
-        comp.update({k: np.zeros(n) for k in ("p_a1", "p_b1", "p_b3", "p_sv1")})
+        comp.update({k: np.zeros(n) for k in ("p_a1", "p_b1", "p_b3", "p_sv1", "p_cs", "p_cs_team")})
     dc_on = dc is not None and season >= "2025-26"   # defensive-contribution points exist from 2025-26
     Xall = pd.concat([te, F], axis=1)
     Xall = Xall.loc[:, ~Xall.columns.duplicated()]
@@ -588,6 +588,27 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
                 v = v * np.exp(f_ - li)[:, :, None]
             return np.minimum(v, 20.0)
 
+        if want_pmf:
+            # clean sheets IN CLOSED FORM from the same model and draws (no sampling noise; draws no random numbers):
+            # the simulation's goals conceded while on the pitch are Binomial(C, min(lam/full, 1)) with
+            # C ~ Poisson(full), i.e. Poisson(min(lam(m), full)) for m minutes, so
+            #   P(clean sheet) = mean over parameter draws of sum_m P(m) 1[m >= 60] exp(-min(lam(m), full))
+            # with P(m) the minutes model's bucket probability times the bucket's empirical minute values (as
+            # drawn above); the team's full-match clean sheet is mean over draws of exp(-full)
+            assert "conceded" not in sl_draw and "gk_rate" not in fits["conceded"]
+            eta_c, blm_c = etas["conceded"]
+            full_c = np.minimum(np.exp(eta_c), 20.0)                                       # (nn, J)
+            pcs = np.zeros((nn, J))
+            for k in range(1, K):
+                vals, cnt = np.unique(np.asarray(bucket_vals[k], float), return_counts=True)
+                w = np.where(vals >= 60, cnt / cnt.sum(), 0.0)
+                if not w.any():
+                    continue
+                lv = np.exp(eta_c[:, :, None] + (1 + blm_c)[None, :, None] * np.log(vals / 90.0)[None, None, :])
+                lv = np.minimum(np.minimum(lv, 20.0), full_c[:, :, None])
+                pcs += P[:, :, k] * (np.exp(-lv) * w).sum(-1)
+            comp["p_cs"][sl] = pcs.mean(1)
+            comp["p_cs_team"][sl] = np.exp(-full_c).mean(1)
         g_open = rng.poisson(lam("goal_open"))
         pen_att = rng.poisson(lam("pen_att"))
         pen_g = rng.binomial(pen_att, conv[None, :, None])
@@ -675,6 +696,11 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
 MODELS = ROOT / "data" / "models"
 
 
+# identifiers that are join keys only, never model inputs: a new Understat id for a player (stamped on all his
+# FPL rows by the crosswalk) changes them without changing any feature
+ID_COLS = ["us_player_id"]
+
+
 def frame_hash(df):
     """Content hash of a data frame (values and column names, not the index). `row_id` (a running number that
     shifts when rows are added anywhere) is left out."""
@@ -731,7 +757,8 @@ def fit_season(tr, ts, cond_start, H, pool=None, cal_kind="spline", fit_minutes_
     return {"season": ts, "cond_start": cond_start, "cal_kind": cal_kind, "pri": pri, "kmap": kmap, "fits": fits,
             "bonus_fit": bonus_fit, "conv_ab": (pg + 1, pa - pg + 1), "conv": pg / pa, "s_team": team_sigma(tr),
             "members": members, "mfeats": mfeats, "bucket_vals": bucket_vals, "dc": dcfit, "cal": cal,
-            "coefs": pd.concat(coefs), "n_train": len(tr), "train_hash": frame_hash(tr)}
+            "coefs": pd.concat(coefs), "n_train": len(tr), "train_hash": frame_hash(tr),
+            "train_hash_inputs": frame_hash(tr.drop(columns=ID_COLS, errors="ignore"))}
 
 
 def predict_rows(M, te, rng, Pmin=None, want_pmf=False):
