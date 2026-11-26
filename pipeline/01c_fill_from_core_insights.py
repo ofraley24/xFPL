@@ -16,6 +16,7 @@ import json
 import re
 import sys
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pandas as pd
@@ -55,8 +56,13 @@ def main():
     # fixture teams from FPL's fixtures.json (fpl_player_match.team_id is the player's CURRENT club, so a
     # transferred player's old rows name the wrong team)
     snaps = sorted(p for p in (DATA / "raw" / "fpl_api").iterdir() if (p / "fixtures.json").exists())
-    fixture_of = {(int(x["team_h"]), int(x["team_a"])): int(x["id"])
-                  for x in json.loads((snaps[-1] / "fixtures.json").read_text()) if x.get("finished")}
+    fx_done = [x for x in json.loads((snaps[-1] / "fixtures.json").read_text()) if x.get("finished")]
+    fixture_of = {(int(x["team_h"]), int(x["team_a"])): int(x["id"]) for x in fx_done}
+    # the actual kickoff in Understat's convention (UK local time): Understat's schedule keeps a postponed or moved
+    # match on its original date, and the crosswalk (10) pairs fixtures by kickoff within 36 hours
+    uk = ZoneInfo("Europe/London")
+    kick_of = {int(x["id"]): datetime.strptime(x["kickoff_time"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+               .astimezone(uk).strftime("%Y-%m-%d %H:%M:%S") for x in fx_done if x.get("kickoff_time")}
 
     todo = []
     for m in matches:
@@ -86,7 +92,7 @@ def main():
         if cm is None:
             missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f})")
             continue
-        e, sj, rj, th, ta = CI.convert_match(int(m["id"]), m["h"], m["a"], m["datetime"], cm,
+        e, sj, rj, th, ta = CI.convert_match(int(m["id"]), m["h"], m["a"], kick_of.get(f, m["datetime"]), cm,
                                              S[S.match_id == cm.match_id], P[P.match_id == cm.match_id],
                                              fpl[fpl.fixture == f], us_of_code, pos_of_us, name_of_us, scale)
         n_syn = sum(int(r["player_id"]) >= 90_000_000 for side in "ha" for r in rj[side].values())
@@ -96,7 +102,8 @@ def main():
     for m, e, sj, rj, th, ta, cm, f, n_syn in filled:
         print(f"  fill {m['id']} {m['h']['title']} {e['goals']['h']}-{e['goals']['a']} {m['a']['title']}  "
               f"xG {float(e['xG']['h']):.2f}-{float(e['xG']['a']):.2f}  shots {len(sj['h'])}+{len(sj['a'])}  "
-              f"roster {len(rj['h'])}+{len(rj['a'])}" + (f"  ({n_syn} players new to Understat)" if n_syn else ""))
+              f"roster {len(rj['h'])}+{len(rj['a'])}" + (f"  ({n_syn} players new to Understat)" if n_syn else "")
+              + (f"  (moved: Understat's schedule says {m['datetime']}, played {e['datetime']})" if e["datetime"] != m["datetime"] else ""))
     if dry:
         print("dry run: nothing written")
         return
@@ -107,11 +114,12 @@ def main():
         (base / "rosters").mkdir(exist_ok=True)
         (base / "shots" / f"{m['id']}.json").write_text(json.dumps(sj))
         (base / "rosters" / f"{m['id']}.json").write_text(json.dumps(rj))
+        was = m["datetime"]   # a refill may move the match off Understat's scheduled date: drop the old team rows too
         m.clear()
         m.update(e)
         for side, hist in (("h", th), ("a", ta)):
             t = teams[str(e[side]["id"])]
-            t["history"] = [x for x in t["history"] if x["date"] != hist["date"]] + [hist]
+            t["history"] = [x for x in t["history"] if x["date"] not in (hist["date"], was)] + [hist]
             t["history"].sort(key=lambda x: x["date"])
         manifest[str(e["id"])] = {"ci_match_id": cm.match_id, "fpl_fixture": f, "commit": sha, "filled_utc": now,
                                   "scale": scale, "players_new_to_understat": n_syn}
