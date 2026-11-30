@@ -1,4 +1,4 @@
-# FPL data QC (2026-11-20)
+# FPL data QC (2026-11-26)
 
 51/51 checks passed.
 
@@ -16,7 +16,7 @@
 | 2023-24  |  29725 |    1 |             1 |
 | 2024-25  |  27283 |    1 |             1 |
 | 2025-26  |  29747 |    1 |             1 |
-| 2026-27  |   6562 |    1 |             1 |
+| 2026-27  |   7236 |    1 |             1 |
 
 ## Recovered points per event (regression on data; see FPL_RULES_RECOVERED.csv)
 
@@ -30,7 +30,7 @@
 | cs_MID     |         1 |         1 |         1 |         1 |         1 |         1 |         1 |         1 |         1 |         1 |         1 |
 | dc10_DEF   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |         2 |         2 |
 | dc10_FWD   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |        -0 |        -0 |
-| dc10_MID   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |        -0 |         0 |
+| dc10_MID   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |        -0 |        -0 |
 | dc12_DEF   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |        -0 |        -0 |
 | dc12_FWD   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |         2 |         2 |
 | dc12_MID   |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |       nan |         2 |         2 |
@@ -73,10 +73,10 @@
 | F2 2025-26 defensive_contribution coverage | PASS | 100.0% |
 | F2 2026-27 expected_goals coverage (expected) | PASS | 100.0% |
 | F2 2026-27 defensive_contribution coverage | PASS | 100.0% |
-| F3 2026-27 summed match history == bootstrap season total (total_points) | PASS | 100.00% of 672 players match |
-| F3 2026-27 summed match history == bootstrap season total (minutes) | PASS | 100.00% of 672 players match |
-| F3 2026-27 summed match history == bootstrap season total (goals_scored) | PASS | 100.00% of 672 players match |
-| F3 2026-27 summed match history == bootstrap season total (assists) | PASS | 100.00% of 672 players match |
+| F3 2026-27 summed match history == bootstrap season total (total_points) | PASS | 100.00% of 674 players match |
+| F3 2026-27 summed match history == bootstrap season total (minutes) | PASS | 100.00% of 674 players match |
+| F3 2026-27 summed match history == bootstrap season total (goals_scored) | PASS | 100.00% of 674 players match |
+| F3 2026-27 summed match history == bootstrap season total (assists) | PASS | 100.00% of 674 players match |
 | F4 live API vs vaastav GW1 agree (minutes) | PASS | 100.00% of 610 |
 | F4 live API vs vaastav GW1 agree (total_points) | PASS | 100.00% of 610 |
 | F4 live API vs vaastav GW1 agree (goals_scored) | PASS | 100.00% of 610 |

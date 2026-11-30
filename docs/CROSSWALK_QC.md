@@ -1,4 +1,4 @@
-# FPL <-> Understat crosswalk QC (2026-11-20)
+# FPL <-> Understat crosswalk QC (2026-11-26)
 
 ## Fixtures (FPL fixture -> Understat match)
 
@@ -14,7 +14,7 @@
 | 2023-24 |            380 |       380 |                 380 |               0 |         0 |
 | 2024-25 |            380 |       380 |                 380 |               0 |         0 |
 | 2025-26 |            380 |       380 |                 380 |               0 |         0 |
-| 2026-27 |            100 |       100 |                 100 |               0 |         0 |
+| 2026-27 |            110 |       110 |                 110 |               0 |         0 |
 
 Method used:
 
@@ -30,7 +30,7 @@ Method used:
 | 2023-24  |          265 |                115 |
 | 2024-25  |          226 |                154 |
 | 2025-26  |          224 |                156 |
-| 2026-27  |           56 |                 44 |
+| 2026-27  |           61 |                 49 |
 
 ## Teams
 
@@ -62,7 +62,7 @@ Method used:
 | 2023-24  |            11384 |     11384 | 1      |                  0.9999 |
 | 2024-25  |            11566 |     11566 | 1      |                  1      |
 | 2025-26  |            11492 |     11490 | 0.9998 |                  0.9996 |
-| 2026-27  |             3084 |      3084 | 1      |                  0.9994 |
+| 2026-27  |             3397 |      3397 | 1      |                  0.9994 |
 
 Understat appearances that found an FPL partner:
 
@@ -94,11 +94,11 @@ Understat appearances that found an FPL partner:
 | 2023-24  |             0.7309 |        1      |          0.9819 |
 | 2024-25  |             0.7935 |        1      |          0.9854 |
 | 2025-26  |             0.7713 |        0.9999 |          0.978  |
-| 2026-27  |             0.8979 |        1      |          0.9802 |
+| 2026-27  |             0.9073 |        1      |          0.9806 |
 
 ## Evidence that does not depend on goals/assists (which are inputs to the match cost)
 
-- pairs where the NAMES alone agree (name cost <= 0.25): 99.97% of 111,762; <= 0.45: 100.00%
+- pairs where the NAMES alone agree (name cost <= 0.25): 99.97% of 112,075; <= 0.45: 100.00%
 - one-to-one persistent map: Understat ids per FPL code > 1: 0; FPL codes per Understat id > 1: 0
 - pairs that contradict the persistent map: 1
 
