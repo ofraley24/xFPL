@@ -112,6 +112,14 @@ def main():
     except OSError:
         log("another refresh is running; skipping")
         return
+    # snapshots the cloud collector took while this laptop was off (github.com/ofraley24/xfpl-snapshots)
+    try:
+        import pull_cloud_snapshots
+        n_cloud = pull_cloud_snapshots.main()
+        if n_cloud:
+            log(f"restored {n_cloud} snapshot(s) from the cloud collector")
+    except Exception as e:   # the refresh must not depend on it
+        log(f"cloud snapshots unavailable: {e}")
     headers = {"User-Agent": "Mozilla/5.0 (research; xFPL project)"}
     boot = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", headers=headers, timeout=30).json()
     now = datetime.now(timezone.utc)

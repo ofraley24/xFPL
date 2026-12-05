@@ -14,7 +14,7 @@ if ($Unregister) {
     "Removed."; return
 }
 
-$Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries `
+$Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) `
     -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 5)
 # Runs as you, only while you are signed in (no stored password).
