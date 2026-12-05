@@ -157,7 +157,7 @@ def start_labels(d):
     x = d[["season", "fixture", "element"]].merge(cw, on=["season", "fixture", "element"], how="left") \
         .merge(pos, on=["us_match_id", "us_player_id"], how="left")
     started = np.where(x.us_position.notna(), x.us_position.ne("Sub"), d.minutes.to_numpy() >= 60)
-    d["started"] = ((d.minutes.to_numpy() > 0) & started).astype(int)
+    d["started"] = ((d.minutes.to_numpy() > 0) & started).astype("int64")   # explicit: plain int is 32-bit on Windows
     d["start_label_src"] = np.where(x.us_position.notna(), "understat", np.where(d.minutes > 0, "minutes>=60 fallback", "did not play"))
     return d
 

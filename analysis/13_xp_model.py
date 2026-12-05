@@ -711,6 +711,64 @@ def frame_hash(df):
     return h.hexdigest()[:16]
 
 
+FP_RTOL = 1e-11   # float noise between machines is ~1e-15 relative per value (observed 1.5e-15, Mac vs Windows)
+
+
+def frame_fingerprint(df):
+    """Tolerance-based fingerprint of a data frame, for comparing training data across machines.
+
+    frame_hash is bit-exact, but time-decayed sums come out different in the last bits on different CPUs and
+    libraries (relative 1e-15), which changes the hash with no change in the data. This keeps what any real change
+    would alter: column names and order, row count, every non-float column exactly (hash, integers taken as int64),
+    and for each float column and season the count, NaN count, sum, sum of absolute values and a position-weighted sum
+    (fixed weights, so reordered rows show up). Compare with fingerprint_equal."""
+    import hashlib
+    df = df.drop(columns=["row_id"], errors="ignore").reset_index(drop=True)
+    w = ((np.arange(len(df), dtype=np.uint64) * np.uint64(2654435761)) % np.uint64(2 ** 32)).astype(float) / 2.0 ** 32
+    seasons = df["season"].astype(str).to_numpy() if "season" in df else np.zeros(len(df), dtype=str)
+    out = {"columns": [str(c) for c in df.columns], "n": int(len(df)), "exact": {}, "float": {}}
+    for c in df.columns:
+        s = df[c]
+        if pd.api.types.is_float_dtype(s):
+            x = s.to_numpy(float)
+            per = {}
+            for sea in np.unique(seasons):
+                m = seasons == sea
+                v, ww = x[m], w[m]
+                ok = ~np.isnan(v)
+                per[str(sea)] = [int(m.sum()), int((~ok).sum()), float(v[ok].sum()), float(np.abs(v[ok]).sum()),
+                                 float((v[ok] * ww[ok]).sum())]
+            out["float"][str(c)] = per
+        else:
+            if pd.api.types.is_integer_dtype(s) and not pd.api.types.is_extension_array_dtype(s):
+                s = s.astype("int64")
+            out["exact"][str(c)] = hashlib.sha256(pd.util.hash_pandas_object(s, index=False).to_numpy().tobytes()).hexdigest()[:16]
+    return out
+
+
+def fingerprint_equal(a, b, rtol=FP_RTOL):
+    """(equal, reason) for two frame_fingerprint results."""
+    if a["columns"] != b["columns"]:
+        return False, "columns differ"
+    if a["n"] != b["n"]:
+        return False, f"row count {a['n']} vs {b['n']}"
+    for c, h in a["exact"].items():
+        if b["exact"].get(c) != h:
+            return False, f"column {c} differs"
+    for c, per in a["float"].items():
+        other = b["float"].get(c)
+        if other is None or per.keys() != other.keys():
+            return False, f"column {c}: seasons differ"
+        for sea, (n1, na1, s1, a1, w1) in per.items():
+            n2, na2, s2, a2, w2 = other[sea]
+            if (n1, na1) != (n2, na2):
+                return False, f"column {c} {sea}: counts differ"
+            tol = rtol * max(a1, a2, 1.0)
+            if abs(s1 - s2) > tol or abs(a1 - a2) > tol or abs(w1 - w2) > tol:
+                return False, f"column {c} {sea}: sums differ beyond {rtol:g} relative"
+    return True, ""
+
+
 def fit_season(tr, ts, cond_start, H, pool=None, cal_kind="spline", fit_minutes_model=True):
     """Fit every component for test season `ts` on the training rows `tr` (seasons before ts).
     pool: earlier out-of-sample predictions for the calibration of the goal / assist index (cal_kind 'spline',
@@ -758,7 +816,8 @@ def fit_season(tr, ts, cond_start, H, pool=None, cal_kind="spline", fit_minutes_
             "bonus_fit": bonus_fit, "conv_ab": (pg + 1, pa - pg + 1), "conv": pg / pa, "s_team": team_sigma(tr),
             "members": members, "mfeats": mfeats, "bucket_vals": bucket_vals, "dc": dcfit, "cal": cal,
             "coefs": pd.concat(coefs), "n_train": len(tr), "train_hash": frame_hash(tr),
-            "train_hash_inputs": frame_hash(tr.drop(columns=ID_COLS, errors="ignore"))}
+            "train_hash_inputs": frame_hash(tr.drop(columns=ID_COLS, errors="ignore")),
+            "train_fingerprint": frame_fingerprint(tr.drop(columns=ID_COLS, errors="ignore"))}
 
 
 def predict_rows(M, te, rng, Pmin=None, want_pmf=False):

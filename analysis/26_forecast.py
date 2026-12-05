@@ -223,9 +223,14 @@ def main():
     tr = full[full.season < season]
     same = X13.frame_hash(tr) == M["train_hash"]
     same_inputs = "train_hash_inputs" in M and X13.frame_hash(tr.drop(columns=X13.ID_COLS, errors="ignore")) == M["train_hash_inputs"]
-    gate("G4 saved model's training data unchanged", same or same_inputs,
+    same_fp, why_fp = False, "no fingerprint saved with the model"
+    if not (same or same_inputs) and "train_fingerprint" in M:
+        # bit-exact hashes differ between machines (last-bit float noise); the fingerprint tolerates only that
+        same_fp, why_fp = X13.fingerprint_equal(M["train_fingerprint"], X13.frame_fingerprint(tr.drop(columns=X13.ID_COLS, errors="ignore")))
+    gate("G4 saved model's training data unchanged", same or same_inputs or same_fp,
          f"model {M['tag']} {M['season']} commit {M['code_commit']}" +
-         ("" if same else "; identical apart from identifier columns " + ", ".join(X13.ID_COLS) if same_inputs else ""))
+         ("" if same else "; identical apart from identifier columns " + ", ".join(X13.ID_COLS) if same_inputs else
+          f"; equal to float rounding (relative {X13.FP_RTOL:g}), not bit-identical" if same_fp else f"; {why_fp}"))
     lg = league_yellow_at(full, deadline)
     last_dl = full.deadline.max()
     gate("G4 league yellow rate helper reproduces the model's value at the last deadline",
