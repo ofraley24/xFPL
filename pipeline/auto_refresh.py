@@ -20,9 +20,9 @@ A failed deploy is recorded as `deploy_pending` in the state file and retried at
 login server left the site on GW9 for a week because nothing retried.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
 """
-import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -30,18 +30,43 @@ from pathlib import Path
 
 import requests
 
+IS_WIN = sys.platform == "win32"
+if IS_WIN:
+    import msvcrt
+else:
+    import fcntl
+
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "data" / "logs"
 STATE = LOGS / "auto_refresh_state.json"
 WEB = ROOT.parent / "xfpl-web"
-NODE = "/usr/local/bin/node"
+# Task Scheduler / launchd run with a thin PATH, so also look in the usual install folders.
+NODE_DIRS = (
+    [r"C:\Program Files\nodejs", os.path.expandvars(r"%APPDATA%\npm")] if IS_WIN else ["/usr/local/bin", "/opt/homebrew/bin"]
+)
+
+
+def tool(name):
+    """Full path of a node tool (node, npm, npx); .cmd shims on Windows. None if not found."""
+    return shutil.which(name, path=os.pathsep.join(NODE_DIRS + [os.environ.get("PATH", "")]))
+
+
+def lock_file(fh):
+    """Exclusive non-blocking lock; raises OSError if another run holds it."""
+    if IS_WIN:
+        fh.write("x")
+        fh.flush()
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def log(msg):
     LOGS.mkdir(parents=True, exist_ok=True)
     line = f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} {msg}"
     print(line, flush=True)
-    with open(LOGS / "auto_refresh.log", "a") as fh:
+    with open(LOGS / "auto_refresh.log", "a", encoding="utf-8") as fh:
         fh.write(line + "\n")
 
 
@@ -49,11 +74,14 @@ def deploy():
     """Copy the newest forecast into the website and deploy it. Returns npm's exit code (None: no website)."""
     if not WEB.exists():
         return None
-    subprocess.run([NODE, "scripts/sync-data.mjs"], cwd=WEB, check=False)
-    # launchd's PATH lacks /usr/local/bin, where node, npm and npx live
-    env = {**os.environ, "PATH": f"{Path(NODE).parent}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
-    with open(LOGS / "deploy.log", "a") as fh:
-        return subprocess.run(["npm", "run", "deploy"], cwd=WEB, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
+    node, npm = tool("node"), tool("npm")
+    if not node or not npm:
+        log("deploy: node/npm not found on PATH or in the usual install folders")
+        return 127
+    env = {**os.environ, "PATH": os.pathsep.join(NODE_DIRS + [os.environ.get("PATH", "")])}
+    subprocess.run([node, "scripts/sync-data.mjs"], cwd=WEB, env=env, check=False)
+    with open(LOGS / "deploy.log", "a", encoding="utf-8") as fh:
+        return subprocess.run([npm, "run", "deploy"], cwd=WEB, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
 
 
 def record_deploy(state, rc, deadline, now):
@@ -62,7 +90,17 @@ def record_deploy(state, rc, deadline, now):
 
 
 def notify(title, text):
-    subprocess.run(["osascript", "-e", f'display notification "{text}" with title "{title}"'], check=False)
+    """Best-effort desktop notification (never raises)."""
+    try:
+        if IS_WIN:
+            ps = ("Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; "
+                  "$n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; "
+                  f"$n.ShowBalloonTip(8000, '{title}', '{text}', 'Info'); Start-Sleep -Seconds 9; $n.Dispose()")
+            subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+        elif sys.platform == "darwin":
+            subprocess.run(["osascript", "-e", f'display notification "{text}" with title "{title}"'], check=False)
+    except Exception as e:  # a notification must never fail a refresh
+        log(f"notify failed: {e}")
 
 
 def main():
@@ -70,7 +108,7 @@ def main():
     LOGS.mkdir(parents=True, exist_ok=True)
     lock = open(LOGS / "auto_refresh.lock", "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(lock)
     except OSError:
         log("another refresh is running; skipping")
         return
