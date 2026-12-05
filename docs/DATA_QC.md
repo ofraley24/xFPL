@@ -1,4 +1,4 @@
-# Data QC report (2026-11-26)
+# Data QC report (2026-12-05)
 
 101/102 checks passed.
 
@@ -6,7 +6,7 @@
 
 | league     |   season_2026_fixtures |   played | last_played         |
 |:-----------|-----------------------:|---------:|:--------------------|
-| EPL        |                    380 |      110 | 2026-11-23 20:00:00 |
+| EPL        |                    380 |      130 | 2026-12-03 20:00:00 |
 | La_liga    |                    380 |       98 | 2026-10-25 20:00:00 |
 | Bundesliga |                    306 |       63 | 2026-10-25 16:30:00 |
 | Serie_A    |                    380 |       80 | 2026-10-25 19:45:00 |
@@ -28,9 +28,9 @@
 | C2 EPL team+date unique | PASS |  |
 | C3 EPL 2026 roster match_ids all played | PASS |  |
 | C3 EPL 2026 shot match_ids all played | PASS |  |
-| C4 EPL 2026 every played match has >=11 roster rows per side | PASS | 110/110 matches with rosters |
-| C5 EPL 2026 total goals: matches == team rows | PASS | 303 vs 303 |
-| C5 EPL 2026 shot goals+own goals == match goals | PASS | 303 vs 303 |
+| C4 EPL 2026 every played match has >=11 roster rows per side | PASS | 130/130 matches with rosters |
+| C5 EPL 2026 total goals: matches == team rows | PASS | 358 vs 358 |
+| C5 EPL 2026 shot goals+own goals == match goals | PASS | 358 vs 358 |
 | C6 EPL 2026 team names: matches vs team table | PASS | diff=[] |
 | C7 EPL shot xG in [0,1] | PASS |  |
 | C7 EPL minutes in [0,130] | PASS |  |
