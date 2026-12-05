@@ -1,8 +1,8 @@
 # Nightly off-site copy: one compressed archive of data/ and understat/ in Google Drive (G:\My Drive\xfpl-backups).
-# One big file syncs reliably; thousands of small files do not. Keeps the newest -Keep archives (default 2).
+# One big file syncs reliably; thousands of small files do not. Keeps the newest -Keep archives (default 7).
 # The archive is built on C: first and moved into Drive only when complete; older archives are removed only after
 # the new one is in place. Skips quietly (exit 2) if Google Drive is not mounted.
-param([int]$Keep = 2, [string]$DriveRoot = "G:\My Drive")
+param([int]$Keep = 7, [string]$DriveRoot = "G:\My Drive")
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $LogDir = Join-Path $Root "data\logs"
