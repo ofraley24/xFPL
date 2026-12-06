@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ofraley24/xFPL/contracts/forecast.schema.json",
+  "title": "xFPL forecast (schema_version 4)",
+  "description": "Contract between the model (analysis/26_forecast.py, the producer) and the website (xfpl-web, src/types.ts, the consumer). Any change to the shape of forecast.json bumps SCHEMA in 26_forecast.py, this file's schema_version const, and src/types.ts together. Objects are closed (additionalProperties false) on purpose: an unexpected field is drift and should fail loudly.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "target", "full_target", "season", "deadline_gw", "deadline_utc", "gameweeks",
+               "snapshot_utc", "generated_utc", "model", "intervals", "gates", "teams", "fixtures", "players"],
+  "properties": {
+    "schema_version": { "const": 4 },
+    "target": { "type": "string" },
+    "full_target": { "type": "string" },
+    "season": { "type": "string", "description": "e.g. 2026-27" },
+    "deadline_gw": { "type": "integer", "minimum": 1, "maximum": 38 },
+    "deadline_utc": { "$ref": "#/$defs/minute_utc" },
+    "gameweeks": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1, "maximum": 38 } },
+    "snapshot_utc": { "type": "string", "description": "name of the FPL snapshot directory the forecast was built from" },
+    "generated_utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "season", "code_commit", "train_hash", "created_utc"],
+      "properties": {
+        "tag": { "type": "string" },
+        "season": { "type": "string" },
+        "code_commit": { "type": "string" },
+        "train_hash": { "type": "string" },
+        "created_utc": { "type": "string" }
+      }
+    },
+    "intervals": { "type": "string" },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "pass", "detail"],
+        "properties": { "name": { "type": "string" }, "pass": { "type": "boolean" }, "detail": { "type": "string" } }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "short"],
+        "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "short": { "type": "string" } }
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "gw", "home", "away", "kickoff", "xg_home", "xg_away"],
+        "properties": {
+          "id": { "type": "integer" },
+          "gw": { "type": "integer" },
+          "home": { "type": "integer", "description": "team id" },
+          "away": { "type": "integer", "description": "team id" },
+          "kickoff": { "$ref": "#/$defs/minute_utc" },
+          "xg_home": { "type": "number", "minimum": 0 },
+          "xg_away": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "players": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/player" } }
+  },
+  "$defs": {
+    "minute_utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}Z$" },
+    "num": { "type": ["number", "null"], "description": "rounded to 3 dp by the producer; null when not computed" },
+    "prob": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "pmf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lo", "p"],
+      "description": "p[i] is the probability of scoring lo + i points; sums to 1",
+      "properties": {
+        "lo": { "type": "integer" },
+        "p": { "type": "array", "minItems": 1, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+      }
+    },
+    "probs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["g", "g2", "a", "cs", "dc", "b", "b3", "sv", "yc"],
+      "description": "g goal, g2 two+ goals, a assist, cs clean sheet, dc defensive contribution, b any bonus, b3 three bonus, sv save points, yc yellow card",
+      "properties": {
+        "g": { "$ref": "#/$defs/num" }, "g2": { "$ref": "#/$defs/num" }, "a": { "$ref": "#/$defs/num" },
+        "cs": { "$ref": "#/$defs/num" }, "dc": { "$ref": "#/$defs/num" }, "b": { "$ref": "#/$defs/num" },
+        "b3": { "$ref": "#/$defs/num" }, "sv": { "$ref": "#/$defs/num" }, "yc": { "$ref": "#/$defs/num" }
+      }
+    },
+    "probs_sub": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["g", "a", "cs", "dc", "b", "sv", "yc"],
+      "description": "event probabilities given a substitute appearance (no g2 / b3)",
+      "properties": {
+        "g": { "$ref": "#/$defs/num" }, "a": { "$ref": "#/$defs/num" }, "cs": { "$ref": "#/$defs/num" },
+        "dc": { "$ref": "#/$defs/num" }, "b": { "$ref": "#/$defs/num" }, "sv": { "$ref": "#/$defs/num" },
+        "yc": { "$ref": "#/$defs/num" }
+      }
+    },
+    "parts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app", "goals", "assists", "cs", "gc_pts", "saves_pts", "bonus", "dc", "yellow", "red", "og", "pen_miss", "pen_saved"],
+      "description": "expected counts (or points, for gc_pts / saves_pts / bonus) given a start; the website converts counts to points",
+      "properties": {
+        "app": { "$ref": "#/$defs/num" }, "goals": { "$ref": "#/$defs/num" }, "assists": { "$ref": "#/$defs/num" },
+        "cs": { "$ref": "#/$defs/num" }, "gc_pts": { "$ref": "#/$defs/num" }, "saves_pts": { "$ref": "#/$defs/num" },
+        "bonus": { "$ref": "#/$defs/num" }, "dc": { "$ref": "#/$defs/num" }, "yellow": { "$ref": "#/$defs/num" },
+        "red": { "$ref": "#/$defs/num" }, "og": { "$ref": "#/$defs/num" }, "pen_miss": { "$ref": "#/$defs/num" },
+        "pen_saved": { "$ref": "#/$defs/num" }
+      }
+    },
+    "full": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["xp", "q10", "q50", "q90", "p5", "p10", "pmf"],
+      "description": "the full model: P(start) x [start] + P(sub) x [substitute] + P(none) x [0 points]",
+      "properties": {
+        "xp": { "$ref": "#/$defs/num" },
+        "q10": { "type": "integer" }, "q50": { "type": "integer" }, "q90": { "type": "integer" },
+        "p5": { "$ref": "#/$defs/prob" }, "p10": { "$ref": "#/$defs/prob" },
+        "pmf": { "$ref": "#/$defs/pmf" }
+      }
+    },
+    "player_fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gw", "h", "fixture", "opp", "home", "kickoff", "xi", "xp", "q10", "q50", "q90", "p5", "p10",
+                   "var_ale", "sd_epi", "parts", "pmf", "probs", "probs_sub", "p_start", "p_sub", "xp_sub", "full"],
+      "properties": {
+        "gw": { "type": "integer" },
+        "h": { "type": "integer", "minimum": 1, "description": "gameweeks ahead of the deadline (1 = next gameweek)" },
+        "fixture": { "type": "integer" },
+        "opp": { "type": "integer", "description": "opponent team id" },
+        "home": { "type": "boolean" },
+        "kickoff": { "$ref": "#/$defs/minute_utc" },
+        "xi": { "type": "boolean", "description": "in the probable XI used for the bonus simulation; a heuristic, not a start probability" },
+        "xp": { "$ref": "#/$defs/num", "description": "expected FPL points GIVEN THAT THE PLAYER STARTS" },
+        "q10": { "$ref": "#/$defs/num" }, "q50": { "$ref": "#/$defs/num" }, "q90": { "$ref": "#/$defs/num" },
+        "p5": { "$ref": "#/$defs/prob" }, "p10": { "$ref": "#/$defs/prob" },
+        "var_ale": { "$ref": "#/$defs/num" }, "sd_epi": { "$ref": "#/$defs/num" },
+        "parts": { "$ref": "#/$defs/parts" },
+        "pmf": { "$ref": "#/$defs/pmf" },
+        "probs": { "$ref": "#/$defs/probs" },
+        "probs_sub": { "$ref": "#/$defs/probs_sub" },
+        "p_start": { "$ref": "#/$defs/prob" },
+        "p_sub": { "$ref": "#/$defs/prob" },
+        "xp_sub": { "$ref": "#/$defs/num" },
+        "full": { "$ref": "#/$defs/full" }
+      }
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "code", "name", "full_name", "team", "pos", "price", "own", "status", "chance_next", "news", "fixtures"],
+      "properties": {
+        "id": { "type": "integer" },
+        "code": { "type": "integer", "description": "persistent FPL player code (stable across seasons)" },
+        "name": { "type": "string" },
+        "full_name": { "type": "string" },
+        "team": { "type": "integer" },
+        "pos": { "enum": ["GKP", "DEF", "MID", "FWD"] },
+        "price": { "type": "number", "minimum": 0 },
+        "own": { "type": "number", "minimum": 0, "maximum": 100, "description": "% of FPL managers" },
+        "status": { "enum": ["a", "d", "i", "s", "n"], "description": "a available, d doubtful, i injured, s suspended, n not available" },
+        "chance_next": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "news": { "type": "string" },
+        "fixtures": { "type": "array", "items": { "$ref": "#/$defs/player_fixture" } }
+      }
+    }
+  }
+}

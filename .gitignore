@@ -12,6 +12,7 @@
 !/analysis/
 !/figures/
 !/docs/
+!/contracts/
 
 # inside the allowed folders, still exclude local-only work and caches
 /pipeline/04_*.py
