@@ -247,13 +247,18 @@ def expected_hat(fit, X, Pm, mbar):
     return e
 
 
-def cal_design(li, kind):
-    """Calibration basis on the pool's log index `li`: (B, patsy design matrix or None)."""
+def cal_design(li, kind, intercept=False):
+    """Calibration basis on the pool's log index `li`: (B, patsy design matrix or None).
+    The spline basis has no separate intercept column: patsy's cr() columns sum to 1 and so already span the
+    constant, and an intercept on top made the design rank-deficient (6 columns, rank 5), leaving the GLM's
+    coefficients and covariance unidentified. intercept=True rebuilds that old 6-column basis, only for models
+    saved before the change (their cal dicts carry no "basis" key)."""
     if kind == "linear":
         return sm.add_constant(li), None
     lo, hi = li.min(), li.max()
     kn = tuple(np.quantile(li, [0.5, 0.9, 0.98]))
-    D = dmatrix(f"cr(x, knots={kn}, lower_bound={lo}, upper_bound={hi})", {"x": li}, return_type="matrix")
+    D = dmatrix(f"cr(x, knots={kn}, lower_bound={lo}, upper_bound={hi})" + ("" if intercept else " - 1"), {"x": li},
+                return_type="matrix")
     return np.asarray(D), D
 
 
@@ -266,7 +271,8 @@ def fit_calibration(pool, comp_col, target, kind="linear"):
     li = np.log(p_[comp_col].to_numpy())
     B, _ = cal_design(li, kind)
     r = sm.GLM(p_[target].to_numpy(float), B, family=sm.families.Poisson()).fit()
-    return {"kind": kind, "params": np.asarray(r.params), "cov": np.asarray(r.cov_params()), "li_pool": li}
+    return {"kind": kind, "params": np.asarray(r.params), "cov": np.asarray(r.cov_params()), "li_pool": li,
+            "basis": "full_rank"}
 
 
 def calibration_basis(cal, idx_new):
@@ -275,7 +281,7 @@ def calibration_basis(cal, idx_new):
     if cal["kind"] == "linear":
         return sm.add_constant(li_new, has_constant="add")
     li = cal["li_pool"]
-    _, D = cal_design(li, cal["kind"])
+    _, D = cal_design(li, cal["kind"], intercept="basis" not in cal)   # models saved before: 6-column basis
     lo, hi = li.min(), li.max()
     # beyond the pool's range: continue linearly in log index from the boundary (slope from the edge)
     xc = np.clip(li_new, lo, hi)
