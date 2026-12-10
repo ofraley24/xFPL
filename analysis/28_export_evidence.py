@@ -70,6 +70,28 @@ def ratio_ci(g, obs, pred):
     return {"ratio": r(g[obs].mean() / g[pred].mean()), "lo": r(lo), "hi": r(hi), "n": int(len(g))}
 
 
+def ratio_ci2(g, obs, pred, B=2000, seed=20261210):
+    """actual/predicted with a two-way cluster bootstrap 95% interval: players and fixtures are each resampled
+    (independent Poisson(1) weights per player and per fixture, a row weighted by their product), so the same
+    player across gameweeks and team-mates within a match both count as dependent. Numerator and denominator
+    are both resampled. Own seeded stream: the result does not depend on what ran before."""
+    rng = np.random.default_rng(seed)
+    pi = pd.factorize(g.code)[0]
+    fi = pd.factorize(g.fx)[0]
+    o, p = g[obs].to_numpy(float), g[pred].to_numpy(float)
+    np_, nf = pi.max() + 1, fi.max() + 1
+    rat = np.empty(B)
+    for b in range(B):
+        w = rng.poisson(1.0, np_)[pi] * rng.poisson(1.0, nf)[fi]
+        rat[b] = (w @ o) / (w @ p)
+    lo, hi = np.percentile(rat, [2.5, 97.5])
+    return {"ratio": r(o.sum() / p.sum()), "lo": r(lo), "hi": r(hi), "n": int(len(g)),
+            "players": int(np_), "fixtures": int(nf)}
+
+
+TOP_K = (15, 30, 45)
+
+
 def one_set(tag):
     d = pd.read_parquet(OUT / f"{FILES[tag]}.parquet")
     d["fx"] = d.season + "_" + d.fixture.astype(str)
@@ -102,12 +124,13 @@ def one_set(tag):
         out["components"].append({"name": "Defensive contribution", "pred": r(d.e_dc[dcd].mean(), 4), "obs": r(hit[dcd].mean(), 4),
                                   "ratio": r(hit[dcd].mean() / d.e_dc[dcd].mean())})
     # the high end: actual/predicted for each gameweek's top k
+    # intervals resample players and fixtures (ratio_ci2)
     gw = d.groupby(["season", "round"])
     tops = {}
-    for k in (5, 10, 20, 40):
+    for k in TOP_K:
         t = gw.apply(lambda g: g.nlargest(k, "xp")).reset_index(drop=True)
-        tops[f"top{k}"] = ratio_ci(t, "total_points", "xp")
-    tops["all"] = ratio_ci(d, "total_points", "xp")
+        tops[f"top{k}"] = ratio_ci2(t, "total_points", "xp")
+    tops["all"] = ratio_ci2(d, "total_points", "xp")
     out["high_end"] = tops
     return out
 
@@ -205,9 +228,9 @@ def by_season(tag):
     rows = []
     for s, g in d.groupby("season"):
         gw = g.groupby("round")
-        row = {"season": s, "starts": int(len(g)), "all": ratio_ci(g, "total_points", "xp")}
-        for k in (10, 20):
-            row[f"top{k}"] = ratio_ci(gw.apply(lambda x: x.nlargest(k, "xp")).reset_index(drop=True), "total_points", "xp")
+        row = {"season": s, "starts": int(len(g)), "all": ratio_ci2(g, "total_points", "xp")}
+        for k in TOP_K:
+            row[f"top{k}"] = ratio_ci2(gw.apply(lambda x: x.nlargest(k, "xp")).reset_index(drop=True), "total_points", "xp")
         row["rank"] = acc(g, "xp")["rank"]
         row["rank_pps5"] = acc(g, "pps5")["rank"]
         rows.append(row)
@@ -229,7 +252,7 @@ def main():
         a = s["accuracy"]
         print(f"{tag}: {s['starts']:,} starts; model RMSE {a['model']['rmse']} rank {a['model']['rank']} top10 {a['model']['top10']}; "
               f"pps5 RMSE {a['pps5']['rmse']} rank {a['pps5']['rank']} top10 {a['pps5']['top10']}; all {s['high_end']['all']['ratio']} "
-              f"top10 {s['high_end']['top10']['ratio']}")
+              f"top15 {s['high_end']['top15']['ratio']}")
     f = doc["full"]
     print(f"full: {f['rows']:,} rows; actual/predicted {f['overall']['ratio']} ({f['overall']['lo']}-{f['overall']['hi']}); "
           f"rank {f['accuracy']['model']['rank']} vs form {f['accuracy']['form5']['rank']}; PIT {f['pit']['c50']} / {f['pit']['c80']}")
