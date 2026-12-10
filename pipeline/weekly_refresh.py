@@ -127,6 +127,13 @@ def main():
     r.run("analysis/29_track_record.py")   # score forecasts whose gameweek has finished
     r.run("analysis/26_forecast.py")
     r.run("analysis/27_export_stats.py")
+    # the method pages' evidence: the season to date, scored with the saved live model (no refit). Not critical:
+    # a failure is logged and the refresh carries on, so the forecast is still deployed.
+    y = int(current_season_year())
+    if r.run("analysis/36_score_season_to_date.py", "--season", f"{y}-{(y + 1) % 100:02d}", ok_codes=range(-64, 256)) == 0:
+        r.run("analysis/28_export_evidence.py", ok_codes=range(-64, 256))
+    else:
+        print("       season-to-date scoring failed: evidence.json left as it was")
     if fetch and "--no-elite" not in sys.argv:
         mins = next((sys.argv[i + 1] for i, x in enumerate(sys.argv[:-1]) if x == "--elite-minutes"), "100")
         r.run("pipeline/12_fetch_elite_ownership.py", "--max-minutes", mins, ok_codes=range(-64, 256))

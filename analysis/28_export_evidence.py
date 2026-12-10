@@ -4,7 +4,8 @@
 Also the availability model (30_availability.py) and the full expectation (31_full_xp.py).
 Recomputed from the saved walk-forward predictions with the evaluation's own definitions (15_evaluate_xp.py:
 fixture-cluster bootstrap intervals, the points-per-start baseline) and the horizon backtest
-(25_score_horizons.py). Sets: development 2019-20..2024-25, 2025-26 (sealed), 2026-27 GW1-6 (live).
+(25_score_horizons.py). Sets: development 2019-20..2024-25, 2025-26 (sealed), 2026-27 to date (live: every finished
+gameweek, scored after the fact with the saved live model by 36_score_season_to_date.py; GW1-6 alone was the held-out test).
 Output: data/forecasts/evidence.json. Static: rerun only when the model or its evaluation changes.
 """
 import importlib.util
@@ -32,7 +33,8 @@ def load_mod(name, path):
 
 E15 = load_mod("e15", "analysis/15_evaluate_xp.py")
 S25 = load_mod("s25", "analysis/25_score_horizons.py")
-SETS = {"dev": "Development 2019-20 to 2024-25", "sealed": "2025-26 (held out)", "live": "2026-27 GW1-6"}
+SETS = {"dev": "Development 2019-20 to 2024-25", "sealed": "2025-26 (held out)", "live": "2026-27 GW1-{last}"}
+FILES = {"dev": "xp_predictions_dev", "sealed": "xp_predictions_sealed", "live": "xp_predictions_live_todate"}
 r = lambda x, d=3: None if x is None or not np.isfinite(x) else round(float(x), d)
 
 
@@ -69,10 +71,10 @@ def ratio_ci(g, obs, pred):
 
 
 def one_set(tag):
-    d = pd.read_parquet(OUT / f"xp_predictions_{tag}.parquet")
+    d = pd.read_parquet(OUT / f"{FILES[tag]}.parquet")
     d["fx"] = d.season + "_" + d.fixture.astype(str)
     d = with_baselines(d)
-    out = {"label": SETS[tag], "starts": int(len(d)), "seasons": sorted(d.season.unique().tolist())}
+    out = {"label": SETS[tag].format(last=int(d["round"].max())), "rounds": sorted(int(x) for x in d["round"].unique()), "starts": int(len(d)), "seasons": sorted(d.season.unique().tolist())}
     out["accuracy"] = {"model": acc(d, "xp"), "pps5": acc(d, "pps5"), "form5": acc(d, "form5")}
     # reliability: 25 quantile bins
     d["_b"] = pd.qcut(d.xp.rank(method="first"), 25, labels=False)
@@ -163,6 +165,7 @@ def full_model():
     player with minutes in his previous 10 fixtures. No FPL availability flags exist for past seasons, so the
     backtest has none; the live forecast applies them as a heuristic."""
     F = pd.concat([pd.read_parquet(p) for p in sorted((OUT / "full_xp").glob("full_xp_*.parquet"))], ignore_index=True)
+    F = F[F.season.between("2019-20", "2024-25")]   # development only, as the paper reports it
     A = pd.read_parquet(OUT / "availability_predictions.parquet",
                         columns=["season", "element", "fixture", "p_none", "p_start", "p_sub", "cls"])
     F = F.merge(A, on=["season", "element", "fixture"], how="left", validate="one_to_one")
@@ -193,10 +196,33 @@ def full_model():
             "sub": sub, "sub_by_season": sub_by_season}
 
 
+def by_season(tag):
+    """Per season: the high end (each gameweek's top 10 and top 20) and ranking against points per start.
+    Run after everything else, so the shared bootstrap stream, and hence every earlier interval, is unchanged."""
+    d = pd.read_parquet(OUT / f"{FILES[tag]}.parquet")
+    d["fx"] = d.season + "_" + d.fixture.astype(str)
+    d = with_baselines(d)
+    rows = []
+    for s, g in d.groupby("season"):
+        gw = g.groupby("round")
+        row = {"season": s, "starts": int(len(g)), "all": ratio_ci(g, "total_points", "xp")}
+        for k in (10, 20):
+            row[f"top{k}"] = ratio_ci(gw.apply(lambda x: x.nlargest(k, "xp")).reset_index(drop=True), "total_points", "xp")
+        row["rank"] = acc(g, "xp")["rank"]
+        row["rank_pps5"] = acc(g, "pps5")["rank"]
+        rows.append(row)
+    return rows
+
+
 def main():
     doc = {"generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-           "sets": {tag: one_set(tag) for tag in SETS}, "horizon": horizon(),
-           "availability": availability(), "full": full_model()}
+           "sets": {"dev": one_set("dev"), "sealed": one_set("sealed")}}
+    shared, E15.rng = E15.rng, np.random.default_rng(20261210)   # the to-date set grows each gameweek: its own bootstrap
+    doc["sets"]["live"] = one_set("live")                          # stream keeps every other interval fixed
+    E15.rng = shared
+    doc.update(horizon=horizon(), availability=availability(), full=full_model())
+    for tag in SETS:
+        doc["sets"][tag]["by_season"] = by_season(tag)
     DST.mkdir(parents=True, exist_ok=True)
     (DST / "evidence.json").write_text(json.dumps(doc, separators=(",", ":")))
     for tag, s in doc["sets"].items():
