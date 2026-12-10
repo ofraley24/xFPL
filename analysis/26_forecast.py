@@ -434,7 +434,7 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
            "intervals": "not validated for sums over gameweeks (docs/HORIZON_RESULTS.md); per-fixture quantiles only",
            "gates": [{"name": n, "pass": p, "detail": dt} for n, p, dt in gates],
            "understat_standin": understat_standin(season, fixtures),
-           "teams": [{"id": tm["id"], "name": tm["name"], "short": tm["short_name"]} for tm in teams.values()],
+           "teams": [{"id": tm["id"], "name": tm["name"], "short": tm["short_name"], "code": tm["code"]} for tm in teams.values()],
            "fixtures": fixtures_json,
            "players": players}
     (FORECASTS / f"{stem}.json").write_text(json.dumps(doc, separators=(",", ":")))
