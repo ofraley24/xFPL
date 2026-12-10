@@ -54,6 +54,10 @@ EB = importlib.util.module_from_spec(sp)
 sp.loader.exec_module(EB)
 
 SEED = 20261011
+# Coupled match events in simulate_fold: a team's goals are shared among its players, goals conceded are the
+# opponent's simulated goals, and assists are linked to goals (see docs/PROTOCOL_AMENDMENTS.md). False restores
+# the earlier independent draws.
+COUPLED_EVENTS = False
 TEST = ["2019-20", "2020-21", "2021-22", "2022-23", "2023-24", "2024-25"]
 POS = ["GKP", "DEF", "MID", "FWD"]
 EDGES = [0.5, 14.5, 29.5, 44.5, 59.5, 74.5, 89.5]
@@ -514,6 +518,7 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
                   slope=None, ehat=None, want_pmf=False):
     # whole fixtures per chunk (bonus is allocated within the match; team noise is shared within it)
     orig_index = te.index
+    rc = np.random.default_rng(SEED + 31 * int(season[:4]))   # own stream for the coupling draws: every other component keeps its random numbers
     order = np.argsort(te.fixture.to_numpy(), kind="stable")
     te, F, S, Pmin = te.iloc[order], F.iloc[order], S.iloc[order], Pmin[:, order]
     ehat = {k: v[order] for k, v in (ehat or {}).items()}
@@ -609,8 +614,10 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
                 pcs += P[:, :, k] * (np.exp(-lv) * w).sum(-1)
             comp["p_cs"][sl] = pcs.mean(1)
             comp["p_cs_team"][sl] = np.exp(-full_c).mean(1)
-        g_open = rng.poisson(lam("goal_open"))
-        pen_att = rng.poisson(lam("pen_att"))
+        lam_go = lam("goal_open")
+        g_open = rng.poisson(lam_go)
+        lam_pa = lam("pen_att")
+        pen_att = rng.poisson(lam_pa)
         pen_g = rng.binomial(pen_att, conv[None, :, None])
         pen_miss = pen_att - pen_g
         goals = g_open + pen_g
@@ -627,6 +634,49 @@ def simulate_fold(te, F, S, fits, bonus_fit, Pmin, bucket_vals, conv_ab, s_team,
         yel = (rng.poisson(lam("yellow")) > 0).astype(int)
         red = (rng.poisson(lam("red")) > 0).astype(int)
         og = rng.poisson(lam("own_goal"))
+        if COUPLED_EVENTS:
+            # ---- prototype: team goals shared by a match's players; conceded = opponent's goals; assists linked to goals.
+            # Player marginals (goals, pens, own goals) are untouched; the extra draws use a separate generator, so
+            # every other component keeps exactly the baseline random numbers.
+            lam_a, lam_c, lam_o = lam("assist"), lam("conceded"), lam("own_goal")
+            S_ = 8
+            assists = assists.copy()
+            conc = conc.copy()
+            for t_ in np.unique(tk):
+                it = np.flatnonzero(tk == t_)
+                io = np.flatnonzero(tk == ok_[it[0]])
+                if len(io) == 0:
+                    continue
+                n_t = len(it)
+                full_o = full[io[0]]                                                    # (J,) opponent's conceded rate = this team's goal rate
+                Eg = lam_go[it].sum(0) + conv[:, None] * lam_pa[it].sum(0) + lam_o[io].sum(0)
+                other_rate = np.clip(full_o[:, None] - Eg.mean(1, keepdims=True), 0, None)   # (J,1): set on the expectation over minutes draws, so E[team goals] = conceded rate
+                other = rc.poisson(np.broadcast_to(other_rate, Eg.shape))
+                Gt = goals[it].sum(0) + og[io].sum(0) + other                            # (J, R) team goals
+                pconc = np.clip(lam_c[io] / np.maximum(full[io][:, :, None], 1e-9), 0, 1)
+                keep = np.minimum(1.0, full_o / np.maximum(Eg.mean(1) + other_rate[:, 0], 1e-9))   # (J,): thin where starters' goal rates exceed the conceded rate
+                Gc = rc.binomial(Gt, keep[:, None])
+                conc[io] = rc.binomial(np.broadcast_to(Gc, (len(io),) + Gc.shape), pconc)
+                gopen = g_open[it]
+                nopen = gopen.sum(0) + other
+                pi_ = np.clip(lam_a[it].sum(0) / np.maximum(lam_go[it].sum(0) + other_rate, 1e-9), 0, 1)
+                slots = np.arange(S_)
+                act = slots[None, None, :] < np.minimum(nopen, S_)[..., None]            # (J, R, S)
+                scorer = (np.cumsum(gopen, 0)[..., None] <= slots).sum(0)                # player index; n_t = outside the rows
+                assisted = act & (rc.random(act.shape) < pi_[..., None])
+                th = lam_a[it].copy()                                                   # assister weights, balanced so E[assists_i] = lam_a_i despite excluding the scorer
+                p_s = lam_go[it] / np.maximum(lam_go[it].sum(0) + other_rate, 1e-9)
+                p_o = other_rate / np.maximum(lam_go[it].sum(0) + other_rate, 1e-9)
+                tau = lam_a[it] / np.maximum(lam_a[it].sum(0), 1e-12)
+                for _ in range(6):
+                    Th = th.sum(0)
+                    Aq = p_s / np.maximum(Th - th, 1e-12)
+                    q = th * (Aq.sum(0) - Aq + p_o / np.maximum(Th, 1e-12))
+                    th = th * np.where(q > 1e-12, tau / np.maximum(q, 1e-12), 1.0)
+                wa = th[..., None] * (np.arange(n_t)[:, None, None, None] != scorer[None])
+                cw = wa.cumsum(0)
+                assr = ((rc.random(act.shape) * np.maximum(cw[-1], 1e-12))[None] > cw).sum(0).clip(0, n_t - 1)
+                assists[it] = ((assr[None] == np.arange(n_t)[:, None, None, None]) & assisted[None]).sum(-1)
         m60 = (mins >= 60).astype(int)
         cs = (m60 * (conc == 0)).astype(int)
         # ---- bonus: ranked within the match, conditional on the simulated events
