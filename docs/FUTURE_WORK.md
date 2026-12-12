@@ -40,6 +40,15 @@ evaluation reports.
 - **Calibrate FPL's availability flags.** The flag rule (status and chance of playing) is a heuristic because
   no flag history exists before October 2026. Once the deadline snapshots cover enough gameweeks, estimate
   the effect of each flag on starting and appearing.
+- **Why a player missed matches (injured vs dropped).** The availability model sees only minutes and start
+  history, so a 0 is the same whether the player was injured, an unused substitute or left out of the squad;
+  FPL flags affect only the next gameweek (26_forecast.py), never the history. A player back from injury and
+  one who has lost his place look alike, and a strong season-long record keeps P(start) high for the latter.
+  Example (GW15, 2026-12-12): Semenyo P(start) 0.69 with 1 start in GW11-14 and FPL status available; 8
+  players had P(start) > 0.6 with at most one start in the last four. Candidate feature, from the FPL
+  snapshots' status history: whether the player was flagged (i/d/s/n) during each run of missed fixtures
+  (e.g. share of the absent streak flagged). Needs enough flag history (snapshots from October 2026; see
+  the next item), a refit, the walk-forward check and a dated amendment.
 - **Team news and press conferences.** Not used; the site's toggle back to "xP if he starts" covers news the
   model cannot see.
 
