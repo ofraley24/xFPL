@@ -49,6 +49,12 @@ evaluation reports.
   snapshots' status history: whether the player was flagged (i/d/s/n) during each run of missed fixtures
   (e.g. share of the absent streak flagged). Needs enough flag history (snapshots from October 2026; see
   the next item), a refit, the walk-forward check and a dated amendment.
+- **Daily refresh for flag changes.** The forecast is made once per gameweek, when the previous gameweek's data
+  are final (auto_refresh.py), so injury flags, chance of playing and news on the site can be days old by the
+  deadline (GW15: forecast 2026-12-08, deadline 2026-12-12). The FPL snapshots taken since then are not used.
+  Check every day (and before the deadline) for changed flags, news or return dates and, when any changed,
+  re-apply the availability step to the existing forecast and redeploy. Must keep the archived forecast that
+  the track record scores (decide which version is scored, e.g. the last before the deadline) and pass the gates.
 - **Team news and press conferences.** Not used; the site's toggle back to "xP if he starts" covers news the
   model cannot see.
 
