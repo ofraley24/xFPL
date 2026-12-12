@@ -14,7 +14,8 @@ It then runs pipeline/weekly_refresh.py --fresh-snapshot. If a source lags (e.g.
 last match), the forecast gates fail, nothing is published, and the next check tries again. On success the
 deadline is recorded in data/logs/auto_refresh_state.json, the newest forecast is copied into the website
 (../xfpl-web, if present) and deployed to Cloudflare Pages (`npm run deploy`; the site is public; a failed deploy
-is logged and does not fail the refresh), and a macOS notification is shown.
+is logged and does not fail the refresh), the working set is uploaded to R2 for the cloud runner (cloud_state.py push;
+retried hourly on failure, docs/CLOUD_RUN.md), and a desktop notification is shown.
 A failed deploy is recorded as `deploy_pending` in the state file and retried at later checks (at most every
 30 minutes) until one succeeds or a new refresh deploys; on 2026-11-20 a passing network error at Cloudflare's
 login server left the site on GW9 for a week because nothing retried.
@@ -82,6 +83,24 @@ def deploy():
     subprocess.run([node, "scripts/sync-data.mjs"], cwd=WEB, env=env, check=False)
     with open(LOGS / "deploy.log", "a", encoding="utf-8") as fh:
         return subprocess.run([npm, "run", "deploy"], cwd=WEB, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
+
+
+def push_state():
+    """Upload the working set to R2 for the cloud runner (pipeline/cloud_state.py push). Returns its exit code."""
+    with open(LOGS / "cloud_state.log", "a", encoding="utf-8") as fh:
+        fh.write(f"\n=== {datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} push\n")
+        fh.flush()
+        try:
+            return subprocess.run([sys.executable, str(ROOT / "pipeline" / "cloud_state.py"), "push"], cwd=ROOT,
+                                  stdout=fh, stderr=subprocess.STDOUT, timeout=3600).returncode
+        except subprocess.TimeoutExpired:
+            fh.write("timed out\n")
+            return 124
+
+
+def record_push(state, rc, now):
+    state["last_push_attempt_utc"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    state["push_pending"] = rc != 0
 
 
 def record_deploy(state, rc, deadline, now):
@@ -161,6 +180,13 @@ def main():
             if rc_d == 0:
                 notify("xFPL", "Site deployed (retry after a failed deploy)")
             STATE.write_text(json.dumps(state, indent=1))
+        last_p = state.get("last_push_attempt_utc")
+        if state.get("push_pending") and not dry and (last_p is None or now - datetime.fromisoformat(
+                last_p.replace("Z", "+00:00")) >= timedelta(minutes=60)):
+            rc_p = push_state()
+            record_push(state, rc_p, now)
+            log(f"cloud state push retry: rc={rc_p} (log data/logs/cloud_state.log)")
+            STATE.write_text(json.dumps(state, indent=1))
         return
     log(f"RUN: {why}")
     if dry:
@@ -174,6 +200,11 @@ def main():
         record_deploy(state, deploy_rc, nxt["deadline_time"], now)
         if deploy_rc is not None:
             log(f"deploy rc={deploy_rc} (log data/logs/deploy.log)" + ("" if deploy_rc == 0 else "; retried at later checks"))
+        # the cloud runner's copy of the working set (docs/CLOUD_RUN.md); never fails the refresh, retried hourly
+        STATE.write_text(json.dumps(state, indent=1))   # the bundle carries the updated state file
+        rc_p = push_state()
+        record_push(state, rc_p, datetime.now(timezone.utc))
+        log(f"cloud state push rc={rc_p} (log data/logs/cloud_state.log)" + ("" if rc_p == 0 else "; retried hourly"))
         log(f"done: forecast for GW{nxt['id']} written")
         notify("xFPL", f"GW{nxt['id']} forecast is ready" + ("" if deploy_rc in (0, None)
                                                               else "; site deploy failed, retrying every 30 min"))
