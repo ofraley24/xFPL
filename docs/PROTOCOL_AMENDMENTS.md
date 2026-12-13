@@ -16,3 +16,28 @@ measured: a change to a single value is caught from about 1e-6 relative, not at 
 columns and any non-float column are caught exactly. No model, coefficient or forecast was changed. The `started`
 column is now written as int64 explicitly (it was 32-bit on Windows).
 
+**2026-12-13: team balance of availability after FPL's flags, and a flags refresh between forecasts.**
+*Finding.* Over the five scored live gameweeks (GW7, 8, 9, 11, 12; every registered player) the full model
+under-forecast by 6% (actual / forecast 1.061; FPL's ep_next 1.030). Points per appearance were calibrated (starters
+1.009); appearances were not: 1,037 starts predicted against 1,099 observed and 370 substitute appearances
+against 441 (3.7 and 4.5 standard deviations). The walk-forward availability model sums to 11.0 starts per
+team-match in every development season and on this season's match rows (docs/AVAILABILITY_RESULTS.md). The live
+forecast summed to 10.0-10.6, because `apply_flags` zeroes flagged players' chances without passing them to their
+team-mates. (Players with FPL status "u", left out of the forecast, held 0.08 starts per team-match.)
+*Change (26_forecast.py, `balance`).* For the next gameweek, after the flags, every team-match gets one shift of
+the log-odds start:none and one of sub:none, applied to every player not ruled out, so that P(start) sums to 11
+and P(sub) to the mean substitute appearances per team-match in earlier five-substitute seasons (4.044 for
+2026-27). New gate G7 checks the sums. Later gameweeks are unchanged.
+*Evidence, live GW7-12 (2,822 player-gameweeks), current vs balanced:* actual / forecast 1.061 vs 0.999; three-class
+availability log loss 0.672 vs 0.662; RMSE 2.222 vs 2.217; rank correlation 0.699 vs 0.699; MAE 1.274 vs 1.308
+(MAE favours under-forecasting zero-heavy outcomes); top-10 mean actual 4.04 vs 3.84 (50 player-gameweeks).
+Development 2023-24 to 2025-26 (no flags; sums already 11): log loss 0.4549 vs 0.4541. A plain proportional
+rescale was rejected: level 0.997 but log loss 0.794 (near-certain starters pushed to the cap).
+*Flags refresh (analysis/37_flags_refresh.py, run by auto_refresh.py between forecasts).* When a newer FPL snapshot
+before the deadline shows changed status, chance of playing or news, the availability step is re-applied to the
+deadline's forecast (model probabilities saved with it, new flags, team balance, full mixture) and written as
+`flags_<season>_gw<t>_<snapshot>.json`; the website shows the newest. xP given a start or a substitute appearance
+is not recomputed. Archived forecasts are unchanged and the track record still scores the forecast itself
+(`forecast_*`), not the flags refreshes. Forecast parquet files now also keep the model's probabilities before
+flags and the start and substitute distributions (needed by the refresh).
+

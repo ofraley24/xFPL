@@ -19,6 +19,11 @@ retried hourly on failure, docs/CLOUD_RUN.md), and a desktop notification is sho
 A failed deploy is recorded as `deploy_pending` in the state file and retried at later checks (at most every
 30 minutes) until one succeeds or a new refresh deploys; on 2026-11-20 a passing network error at Cloudflare's
 login server left the site on GW9 for a week because nothing retried.
+Between refreshes, once this deadline's forecast is done and until 15 minutes before the deadline, every check
+also runs the flags refresh (analysis/37_flags_refresh.py): when a newer FPL snapshot (08:00 and 20:00 on the
+laptop, plus the cloud collector's) shows changed injury flags, chance of playing or news, it re-applies the
+availability step to the forecast, writes data/forecasts/flags_*.json and the site is redeployed. It never changes
+the archived forecast the track record scores.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
 """
 import json
@@ -83,6 +88,21 @@ def deploy():
     subprocess.run([node, "scripts/sync-data.mjs"], cwd=WEB, env=env, check=False)
     with open(LOGS / "deploy.log", "a", encoding="utf-8") as fh:
         return subprocess.run([npm, "run", "deploy"], cwd=WEB, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
+
+
+def flags_refresh():
+    """Re-apply newer FPL flags to this deadline's forecast (analysis/37_flags_refresh.py). Returns its exit code:
+    0 written, 3 nothing to do, else failed."""
+    with open(LOGS / "flags_refresh.log", "a", encoding="utf-8") as fh:
+        fh.write(f"\n=== {datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}\n")
+        fh.flush()
+        try:
+            return subprocess.run([sys.executable, str(ROOT / "analysis" / "37_flags_refresh.py")], cwd=ROOT,
+                                  stdout=fh, stderr=subprocess.STDOUT, timeout=900,
+                                  env={**os.environ, "PYTHONUTF8": "1"}).returncode
+        except subprocess.TimeoutExpired:
+            fh.write("timed out\n")
+            return 124
 
 
 def push_state():
@@ -170,6 +190,16 @@ def main():
            f"data_checked={prev and prev['data_checked']}; already done={done}" + ("; waiting after a failed attempt" if backoff else ""))
     if not ready or not time_ok or (done and not force) or (backoff and not force):
         log(f"waiting: {why}")
+        if done_for and not dry and deadline - now > timedelta(minutes=15):
+            rc_f = flags_refresh()
+            if rc_f == 0:
+                rc_d = deploy()
+                record_deploy(state, rc_d, nxt["deadline_time"], now)
+                log(f"flags refresh: newer FPL flags applied to the GW{nxt['id']} forecast; deploy rc={rc_d} "
+                    "(logs data/logs/flags_refresh.log, deploy.log)")
+                STATE.write_text(json.dumps(state, indent=1))
+            elif rc_f != 3:
+                log(f"flags refresh failed (rc={rc_f}); the site keeps the previous flags (log data/logs/flags_refresh.log)")
         pending = state.get("deploy_pending")
         last_d = state.get("last_deploy_attempt_utc")
         if pending and not dry and (last_d is None or now - datetime.fromisoformat(last_d.replace("Z", "+00:00"))

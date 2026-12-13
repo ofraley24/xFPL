@@ -161,6 +161,70 @@ def apply_flags(out, el, snap_t, t):
     return out
 
 
+def sub_target(master, season):
+    """Mean substitute appearances per team-match in earlier seasons of the five-substitute era (a fixed number
+    for the season; 2026-12-13 amendment)."""
+    m = master[(master.season < season) & (master.five_subs == 1)]
+    sub_app = (m.started == 0) & (m.minutes > 0)
+    return float(sub_app.groupby([m.season, m.fixture, m.was_home]).sum().mean())
+
+
+def balance(out, t, n_sub, starters=11):
+    """Team balance for the next gameweek (amendment 2026-12-13): per team-match, one shift c of the log-odds
+    start:none and one shift b of sub:none for every player not ruled out, so that P(start) sums to 11 and
+    P(sub) to the five-substitute era's mean. FPL flags zero injured players' chances (apply_flags) without
+    giving them to team-mates; the walk-forward model sums to 11 without flags (docs/AVAILABILITY_RESULTS.md)."""
+    from scipy.optimize import brentq
+    out = out.copy()
+    nxt = (out["round"] == t).to_numpy()
+    ps, pb, pn = out.p_start.to_numpy().copy(), out.p_sub.to_numpy().copy(), out.p_none.to_numpy().copy()
+    for _, idx in out[nxt].groupby(["fixture", "was_home"]).indices.items():
+        idx = np.flatnonzero(nxt)[idx]
+        live = idx[(ps[idx] + pb[idx]) > 0]
+        if len(live) <= starters:
+            continue
+        s0, b0, n0 = ps[live], pb[live], pn[live]
+
+        def mix(c, b):
+            es, eb = s0 * np.exp(c), b0 * np.exp(b)
+            z = n0 + es + eb
+            return es / z, eb / z
+        c = b = 0.0
+        for _ in range(200):   # the two shifts interact through the common denominator: alternate to convergence
+            c = brentq(lambda c: mix(c, b)[0].sum() - starters, -30, 30)
+            if b0.sum() > 0:
+                b = brentq(lambda b: mix(c, b)[1].sum() - n_sub, -30, 30)
+            s_, b_ = mix(c, b)
+            if abs(s_.sum() - starters) < 1e-9 and (b0.sum() == 0 or abs(b_.sum() - n_sub) < 1e-9):
+                break
+        ps[live], pb[live] = mix(c, b)
+        pn[live] = 1 - ps[live] - pb[live]
+    out["p_start"], out["p_sub"], out["p_none"] = ps, pb, pn
+    return out
+
+
+def team_sums(out, t):
+    g = out[out["round"] == t].groupby(["fixture", "was_home"])
+    return g.p_start.sum(), g.p_sub.sum()
+
+
+def mixture(out):
+    """The full expectation and its distribution (mixture over start / substitute / no appearance)."""
+    ps, pb, pn = out.p_start.to_numpy(), out.p_sub.to_numpy(), out.p_none.to_numpy()
+    Ps, Pb = np.stack(out.pmf), np.stack(out.pmf_sub)
+    Pf = ps[:, None] * Ps + pb[:, None] * Pb
+    Pf[:, -X13.PMF_LO] += pn
+    out["xp_full"] = ps * out.xp + pb * out.xp_sub
+    out["pmf_full"] = list(Pf)
+    grid = np.arange(X13.PMF_LO, X13.PMF_HI + 1)
+    cdf = Pf.cumsum(1)
+    for q in (10, 50, 90):
+        out[f"q{q}_full"] = grid[(cdf >= q / 100 - 1e-9).argmax(1)]
+    out["p_ge5_full"], out["p_ge10_full"] = Pf[:, grid >= 5].sum(1), Pf[:, grid >= 10].sum(1)
+    ok = bool(np.allclose(Pf.sum(1), 1) and np.allclose(Pf @ grid, out.xp_full, atol=0.02))
+    return out, ok
+
+
 def main():
     args = sys.argv[1:]
     H = int(args[args.index("--horizon") + 1]) if "--horizon" in args else 8
@@ -287,7 +351,14 @@ def main():
          f"availability model {A['season']} commit {A['code_commit']}")
     P = A30.predict_live(A, out)
     out["p_none"], out["p_start"], out["p_sub"] = P[:, 0], P[:, 1], P[:, 2]
+    out["p_none_model"], out["p_start_model"], out["p_sub_model"] = P[:, 0], P[:, 1], P[:, 2]   # before flags (33_flags_refresh.py)
     out = apply_flags(out, el, snap_t, t)
+    n_sub = sub_target(master, season)
+    out = balance(out, t, n_sub)
+    s_start, s_sub = team_sums(out, t)
+    gate("G7 next gameweek: P(start) sums to 11 and P(sub) to the five-substitute mean per team-match",
+         bool(np.allclose(s_start, 11, atol=1e-6) and np.allclose(s_sub, n_sub, atol=1e-6)),
+         f"P(start) {s_start.min():.3f}-{s_start.max():.3f}; P(sub) {s_sub.min():.3f}-{s_sub.max():.3f} (target {n_sub:.3f})")
     ps_xi = out[out.in_xi.astype(bool) & (out["round"] == t)].p_start.mean()
     gate("G7 probabilities valid", bool(np.allclose(out[["p_none", "p_start", "p_sub"]].sum(1), 1) and
                                         (out[["p_none", "p_start", "p_sub"]].to_numpy() >= -1e-12).all()))
@@ -313,19 +384,8 @@ def main():
         out[f"{c}_sub"] = sub[c]
 
     # ---- the full expectation and its distribution (mixture over start / substitute / no appearance)
-    ps, pb, pn = out.p_start.to_numpy(), out.p_sub.to_numpy(), out.p_none.to_numpy()
-    Ps, Pb = np.stack(out.pmf), np.stack(out.pmf_sub)
-    Pf = ps[:, None] * Ps + pb[:, None] * Pb
-    Pf[:, -X13.PMF_LO] += pn
-    out["xp_full"] = ps * out.xp + pb * out.xp_sub
-    out["pmf_full"] = list(Pf)
-    grid = np.arange(X13.PMF_LO, X13.PMF_HI + 1)
-    cdf = Pf.cumsum(1)
-    for q in (10, 50, 90):
-        out[f"q{q}_full"] = grid[(cdf >= q / 100 - 1e-9).argmax(1)]
-    out["p_ge5_full"], out["p_ge10_full"] = Pf[:, grid >= 5].sum(1), Pf[:, grid >= 10].sum(1)
-    gate("G8 mixture distribution consistent with the full expectation",
-         bool(np.allclose(Pf.sum(1), 1) and np.allclose(Pf @ grid, out.xp_full, atol=0.02)))
+    out, mix_ok = mixture(out)
+    gate("G8 mixture distribution consistent with the full expectation", mix_ok)
     gate("G8 xP given a substitute appearance within [0, 6]", bool(out.xp_sub.between(0, 6).all()),
          f"range {out.xp_sub.min():.2f}-{out.xp_sub.max():.2f}")
 
@@ -336,7 +396,7 @@ def main():
         if not ok:
             sys.exit(1)
         return
-    write(out, el, boot, fixtures, season, t, deadline, rounds, snap.name, M, gates)
+    write(out, el, boot, fixtures, season, t, deadline, rounds, snap.name, M, gates, n_sub)
 
 
 def understat_standin(season, fixtures):
@@ -354,7 +414,7 @@ def understat_standin(season, fixtures):
                      "docs/CORE_INSIGHTS_QC.md")}
 
 
-def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, gates):
+def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, gates, n_sub):
     FORECASTS.mkdir(parents=True, exist_ok=True)
     stem = f"forecast_{season}_gw{t:02d}_{snap_name}"
     teams = {tm["id"]: tm for tm in boot["teams"]}
@@ -367,8 +427,11 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
             "p_ge2", "p_ge5", "p_ge10", "e_app", "e_goals", "e_assists", "e_cs", "p_cs", "p_cs_team", "e_gc_pts", "e_saves_pts", "e_bonus",
             "e_yellow", "e_red", "e_og", "e_pen_miss", "e_pen_saved", "e_minutes", "e_dc", "value", "xg_for_pi",
             "xg_against_pi", "p_none", "p_start", "p_sub", "flag_scale", "xp_sub", "e_minutes_sub", "xp_full",
-            "q10_full", "q50_full", "q90_full", "p_ge5_full", "p_ge10_full"]
-    out[keep].to_parquet(FORECASTS / f"{stem}.parquet", index=False)
+            "q10_full", "q50_full", "q90_full", "p_ge5_full", "p_ge10_full",
+            "p_none_model", "p_start_model", "p_sub_model"]
+    pq = out[keep].copy()
+    pq["pmf"], pq["pmf_sub"] = [list(map(float, v)) for v in out.pmf], [list(map(float, v)) for v in out.pmf_sub]
+    pq.to_parquet(FORECASTS / f"{stem}.parquet", index=False)
 
     def pmf_json(v):
         """Compact distribution: probabilities from the lowest to the highest score with p >= 0.0005."""
@@ -431,6 +494,8 @@ def write(out, el, boot, fixtures, season, t, deadline, rounds, snap_name, M, ga
            "gameweeks": rounds, "snapshot_utc": snap_name,
            "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "model": {k: M[k] for k in ("tag", "season", "code_commit", "train_hash", "created_utc")},
+           "availability": {"balanced": True, "sub_target": round(n_sub, 4), "flags_snapshot_utc": snap_name,
+                            "note": "next gameweek: P(start) sums to 11 and P(sub) to sub_target per team-match after FPL flags (amendment 2026-12-13)"},
            "intervals": "not validated for sums over gameweeks (docs/HORIZON_RESULTS.md); per-fixture quantiles only",
            "gates": [{"name": n, "pass": p, "detail": dt} for n, p, dt in gates],
            "understat_standin": understat_standin(season, fixtures),
