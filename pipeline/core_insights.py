@@ -167,6 +167,15 @@ def convert_match(us_id, us_h, us_a, date, cm, shots, pms, fpl, us_of_code, pos_
         side = "h" if r.was_home else "a"
         for j in range(int(r.own_goals) - int(listed.get(r.element, 0))):
             pid = us_pid(r.code)
+            # Core-Insights sometimes files the own goal as a 'goal' with no player under the benefiting side
+            # (e.g. Man City 3-3 Chelsea, 2026-12-12): convert that row rather than adding a second goal
+            other = "a" if side == "h" else "h"
+            anon = next((x for x in sj[other] if x["result"] == "Goal" and x["player_id"] == "0"), None)
+            if anon is not None:
+                sj[other].remove(anon)
+                sj[side].append({**anon, "result": "OwnGoal", "xG": "0.0", "player": name_of_us.get(pid, r.name),
+                                 "player_id": str(pid), "h_a": side})
+                continue
             sj[side].append({**sj_template(us_id, len(sj["h"]) + len(sj["a"]), us_h, us_a, hg, ag, date),
                              "result": "OwnGoal", "player": name_of_us.get(pid, r.name), "player_id": str(pid), "h_a": side})
 
