@@ -24,6 +24,8 @@ also runs the flags refresh (analysis/37_flags_refresh.py): when a newer FPL sna
 laptop, plus the cloud collector's) shows changed injury flags, chance of playing or news, it re-applies the
 availability step to the forecast, writes data/forecasts/flags_*.json and the site is redeployed. It never changes
 the archived forecast the track record scores.
+Before each deploy (refresh or flags refresh) the Onside benchmark CSV for the deadline is rewritten from the forecast
+the site will show (pipeline/export_onside_csv.py -> data/onside/); a failure is logged and changes nothing else.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
 """
 import json
@@ -103,6 +105,17 @@ def flags_refresh():
         except subprocess.TimeoutExpired:
             fh.write("timed out\n")
             return 124
+
+
+def onside_export():
+    """Write this deadline's Onside benchmark CSV (pipeline/export_onside_csv.py). Never fails the run."""
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "pipeline" / "export_onside_csv.py")], cwd=ROOT,
+                           capture_output=True, text=True, timeout=120, env={**os.environ, "PYTHONUTF8": "1"})
+        log((r.stdout.strip() or r.stderr.strip()[-300:]) if r.returncode == 0
+            else f"onside export failed (rc={r.returncode}): {r.stderr.strip()[-300:]}")
+    except Exception as e:  # noqa: BLE001
+        log(f"onside export failed: {e}")
 
 
 def push_state():
@@ -193,6 +206,7 @@ def main():
         if done_for and not dry and deadline - now > timedelta(minutes=15):
             rc_f = flags_refresh()
             if rc_f == 0:
+                onside_export()
                 rc_d = deploy()
                 record_deploy(state, rc_d, nxt["deadline_time"], now)
                 log(f"flags refresh: newer FPL flags applied to the GW{nxt['id']} forecast; deploy rc={rc_d} "
@@ -226,6 +240,7 @@ def main():
     if rc == 0:
         state["done_deadline"] = nxt["deadline_time"]
         state["done_stage"] = "checked" if checked else "finished"
+        onside_export()
         deploy_rc = deploy()
         record_deploy(state, deploy_rc, nxt["deadline_time"], now)
         if deploy_rc is not None:

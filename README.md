@@ -64,6 +64,7 @@ comparison) -> `analysis/18` (audit).
 | `../pipeline/auto_refresh.py` | launchd job (every 10 min): runs the weekly refresh as soon as FPL marks the last gameweek finished (points final on the FPL site), once more when FPL marks it data-checked, and deploys the site |
 | `26_forecast.py` | live forecast: xP given a start for every registered player's fixtures in the next 8 gameweeks, features frozen at the next deadline; also P(start), P(sub) (with FPL's availability flags as a heuristic, then balanced so each team's next-gameweek P(start) sums to 11), xP given a substitute appearance and the full mixture distribution; QC gates; writes `data/forecasts/forecast_<season>_gw<t>_<snapshot>.json` for the website |
 | `37_flags_refresh.py` | between forecasts: re-applies FPL's newer flags, chance of playing and news to this deadline's forecast (availability step only, team balance, full mixture) and writes `data/forecasts/flags_<season>_gw<t>_<snapshot>.json` for the website; run by `pipeline/auto_refresh.py`; the archived forecast is not changed |
+| `../pipeline/export_onside_csv.py` | CSV for Onside's Open xPts Benchmark: `player_id`, `predicted_points` (full expectation for the deadline gameweek) from the forecast the site shows, written to `data/onside/quantfpl_gw<t>_predicted_points.csv`; run by `pipeline/auto_refresh.py` before each deploy; sending it is manual |
 
 Decision time is the gameweek deadline. No feature uses information recorded after it.
 
