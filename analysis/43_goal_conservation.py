@@ -21,7 +21,7 @@ Clarifications fixed before the first scored run (also in docs/CONSERVATION_RESU
     five-substitute era, else of all earlier seasons (as in 26_forecast.sub_target, with that fallback).
 
 Output: data/analysis/conservation/ (g_<season>.parquet, stage1.json). Report: docs/CONSERVATION_RESULTS.md.
-Run: $env:PYTHONUTF8=1; .\\.venv\\Scripts\\python.exe analysis\\41_goal_conservation.py [--recompute-g]
+Run: $env:PYTHONUTF8=1; .\\.venv\\Scripts\\python.exe analysis\\43_goal_conservation.py [--recompute-g]
 """
 import importlib.util
 import json

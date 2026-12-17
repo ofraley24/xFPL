@@ -8,7 +8,7 @@ Current prediction h = the pen_att GLM's point estimate over the start-condition
 
 R_T: Poisson GLM of a team's penalty attempts per match (by anyone) on log lamf, log lama, home, fitted per fold on
 its training seasons (2016-17..s-1). f_i = E[minutes | start] / 90. p_j: walk-forward P(start) balanced to 11 and
-the substitute target (41's balance). c_pen and gamma walk-forward; 2019-20 is a burn-in (own c_pen), not scored.
+the substitute target (43_goal_conservation.balance). c_pen and gamma walk-forward; 2019-20 is a burn-in (own c_pen), not scored.
 Scored: Poisson log-likelihood of tgt_pen_att, outfield starters, 2020-21..2024-25.
 
 Output: data/analysis/penalty_takers/ (rows_<season>.parquet, stage1.json). Report: docs/PENALTY_TAKER_RESULTS.md.
@@ -26,10 +26,10 @@ import statsmodels.api as sm
 ROOT = Path(__file__).resolve().parent.parent
 AN = ROOT / "data" / "analysis"
 OUT = AN / "penalty_takers"
-sp = importlib.util.spec_from_file_location("c41", ROOT / "analysis" / "41_goal_conservation.py")
-C41 = importlib.util.module_from_spec(sp)
-sp.loader.exec_module(C41)
-DEV, SCORED, KEY = C41.DEV, C41.SCORED, C41.KEY
+sp = importlib.util.spec_from_file_location("c43", ROOT / "analysis" / "43_goal_conservation.py")
+C43 = importlib.util.module_from_spec(sp)
+sp.loader.exec_module(C43)
+DEV, SCORED, KEY = C43.DEV, C43.SCORED, C43.KEY
 GAMMAS = [1.0, 2.0, 3.0, 4.0]
 SEED = 42
 
@@ -66,7 +66,7 @@ def ll(y, mu):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    X13 = C41.load_x13()
+    X13 = C43.load_x13()
     files = [OUT / f"rows_{s}.parquet" for s in DEV]
     if "--recompute" in sys.argv or not all(f.exists() for f in files):
         full = X13.load("2024-25")
@@ -83,7 +83,7 @@ def main():
         d = d.merge(A, on=["season", "element", "fixture"], how="left")
         d[["p_start", "p_sub"]] = d[["p_start", "p_sub"]].fillna(0.0)
         d["p_none"] = d.p_none.fillna(1.0)
-        d["p_bal"] = C41.balance(d, C41.sub_target(master, ts))
+        d["p_bal"] = C43.balance(d, C43.sub_target(master, ts))
         b = team_rate_fit(master, ts)
         coefs[ts] = [float(v) for v in b]
         d["R"] = np.exp(b[0] + b[1] * np.log(d.xg_for_pi) + b[2] * np.log(d.xg_against_pi) + b[3] * d.was_home)

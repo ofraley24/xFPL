@@ -1,6 +1,7 @@
 # Soft conservation of player goals: results
 
-Plan: `docs/CONSERVATION_PLAN.md` (committed b7cadd3 before any run). Script: `analysis/41_goal_conservation.py`.
+Plan: `docs/CONSERVATION_PLAN.md` (committed b7cadd3 before any run). Script: `analysis/43_goal_conservation.py` (numbered 41 when run and in the plan; renamed 2026-12-17 because
+`analysis/41_availability_flags.py` has the same number).
 Outputs: `data/analysis/conservation/` (`g_<season>.parquet`, `stage1.json`). Run 2026-12-17.
 
 ## Clarifications fixed before the first scored run
