@@ -7,7 +7,7 @@ the model's pi-rating expectations (`xg_for_pi` / `xg_against_pi`), and does a b
 is about 0.010 nats per team-fixture in Poisson log-likelihood and 1.1% in goals RMSE. The 95% CI excludes zero.
 A blend adds nothing over the odds alone: the walk-forward weight on the odds is 0.94-1.00.
 In the 150 matches of 2026-27 so far the pi-ratings are level with the odds (the difference is inside the noise).
-At player level (horizon 1, players owned by 1% or more) the gain is small and not significant. RMSE moves
+At player level (horizon 1, starters owned by 1% or more) the gain is small and not significant. RMSE moves
 from 3.2411 to 3.2387 with the odds plugged in as they are, and to 3.2365 with the odds rescaled to pi's level. See the player backtest section.
 Nothing here touches the live pipeline, the forecast gates, `data/forecasts` or the sealed 2025-26 holdout.
 
@@ -96,7 +96,9 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
 - **A plug-in test, not a retrain.** The components and their spline calibration were fitted on pi lambdas.
 - **Paired comparison.** Runs on this machine are bit-identical across repeats, so the difference comes from the
   lambdas alone. 2025-26 is not read.
-- **Scoring.** As FPL Bench does: total-points RMSE over player-fixtures owned by 1% or more at the deadline.
+- **Scoring.** Total-points RMSE over player-fixtures owned by 1% or more at the deadline, as FPL Bench filters.
+  Unlike FPL Bench, the rows are **starters only** (`horizon_rows.parquet` holds starts only) and the prediction is
+  xP given a start, so these RMSEs are not comparable with FPL Bench's (correction, 2026-12-17; see below).
   Owner share is `selected` / (sum of `selected` in the round / 15).
 
 | | Rows | RMSE pi | RMSE odds | Mean GW RMSE pi | Mean GW RMSE odds | MSE odds - pi (95% CI) | Bias pi | Bias odds |
@@ -111,15 +113,14 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
   means over 2016-17 to S-1. k is 0.936-0.955, the same for both sides of a fixture. The model then gets pi's
   goal level, and the odds supply only relative strength.
 - **Effect.** For players owned by 1% or more, RMSE falls by 0.0046 (3.2411 to 3.2365). That is double the
-  plug-in gain and about 7% of the FPL Bench gap. It improves on pi in all 6 seasons and in 60% of gameweeks.
+  plug-in gain. It improves on pi in all 6 seasons and in 60% of gameweeks.
   The 95% CI still includes zero.
 - **By position.** Defenders gain most (3.104 to 3.092). Goalkeepers are flat (2.841 to 2.843).
 - **Calibration.** Expected goals and assists now match the pi run (0.132 and 0.112). Expected clean sheets rise
   from 0.303 to 0.307. Mean xP is 3.712 against an actual 3.692, a bias of -0.021 vs -0.009.
 
 - **Effect.** The odds lower RMSE in 5 of 6 seasons (2023-24 is the exception) and in 53% of gameweeks. The gain
-  is -0.0024 RMSE for players owned by 1% or more, which is not significant. That is about 3% of the 0.07 gap to
-  the FPL Bench leaders. By position (owned 1% or more): DEF 3.104 to 3.095, GKP 2.841 to 2.840, MID 3.358 to
+  is -0.0024 RMSE for players owned by 1% or more, which is not significant. By position (owned 1% or more): DEF 3.104 to 3.095, GKP 2.841 to 2.840, MID 3.358 to
   3.359, FWD 3.627 to 3.632.
 - **Calibration mismatch caps the plug-in gain.** The odds lambdas are about 3.6% higher than pi's (1.450 vs 1.399).
   The goal and assist calibration was fitted to pi's lower level, so expected goals rise from 0.132 to 0.133
@@ -138,8 +139,8 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
 - **Team level: the odds are clearly better** for the next gameweek, and a blend adds nothing (w is about 0.95-1).
 - **Player level: a small gain, not significant.** For players owned by 1% or more, RMSE falls by 0.0024 with the
   plug-in and by 0.0046 level-matched. The level-matched gain is consistent (every season, 60% of gameweeks),
-  but it is about 7% of the FPL Bench gap, and its CI includes zero. On this evidence, odds alone do not justify a
-  live odds feed. Most of the 0.07 gap to the leaders lies elsewhere, probably in minutes and line-ups.
+  but its CI includes zero. On this evidence, odds alone do not justify a
+  live odds feed. Most player error lies elsewhere, in minutes and line-ups (see the correction below).
 - **If pursued, use the level-matched form, or retrain.** Refitting the fold models with odds lambdas as inputs
   (odds exist from 2016-17, the same start as the training rows) is the remaining test. It is a new model
   variant, to be logged as such. 2025-26 stays sealed.
@@ -156,3 +157,20 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
   - The proportional de-margin ignores the favourite-longshot bias. A Shin or power method may help a little;
     it was not tried.
   - The 2026-27 evidence is 15 gameweeks and inconclusive.
+
+## Correction (2026-12-17): comparison with FPL Bench
+Earlier versions of this page said the odds gain was 3-7% of a "0.07 gap to the FPL Bench leaders". That gap was
+not like-for-like and is withdrawn. The backtest above scores starters only, with xP given a start. FPL Bench
+scores every player owned by 1% or more, including those who do not play, so the comparable prediction is the full
+expectation P(start) x xP|start + P(sub) x xP|sub. Re-scored that way on the development seasons (2019-20..2024-25,
+`full_xp` predictions with the availability model, owner share = selected / (managers), every registered player):
+
+| Prediction | RMSE | Mean per-GW RMSE |
+|---|---|---|
+| Full expectation | 2.933 | 2.917 |
+| Full expectation, P(start) balanced to 11 per team | 2.931 | 2.916 |
+| xP given a start for every player | 3.263 | 3.253 |
+| Full expectation with availability known (ceiling) | 2.652 | 2.637 |
+
+RMSE levels differ by season (2.84-3.02 here), so these are not a ranking against FPL Bench's current season.
+Knowing who plays would cut RMSE by about 0.28, far more than the odds: availability is the main lever.
