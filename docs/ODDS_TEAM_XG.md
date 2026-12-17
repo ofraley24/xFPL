@@ -7,8 +7,8 @@ the model's pi-rating expectations (`xg_for_pi` / `xg_against_pi`), and does a b
 is about 0.010 nats per team-fixture in Poisson log-likelihood and 1.1% in goals RMSE. The 95% CI excludes zero.
 A blend adds nothing over the odds alone: the walk-forward weight on the odds is 0.94-1.00.
 In the 150 matches of 2026-27 so far the pi-ratings are level with the odds (the difference is inside the noise).
-At player level (plug-in backtest, horizon 1, players owned by 1% or more) the gain is a small, non-significant
-0.0024 RMSE (3.2411 to 3.2387). See the player backtest section.
+At player level (horizon 1, players owned by 1% or more) the gain is small and not significant. RMSE moves
+from 3.2411 to 3.2387 with the odds plugged in as they are, and to 3.2365 with the odds rescaled to pi's level. See the player backtest section.
 Nothing here touches the live pipeline, the forecast gates, `data/forecasts` or the sealed 2025-26 holdout.
 
 Reproduce: `$env:PYTHONUTF8=1; .\.venv\Scripts\python.exe -I analysis\39_odds_team_xg.py` (about 90 s).
@@ -103,6 +103,19 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
 |---|---|---|---|---|---|---|---|---|
 | Owned >= 1% | 30,398 | 3.2411 | **3.2387** | 3.2278 | **3.2254** | -0.016 (-0.049 to +0.016) | -0.009 | -0.001 |
 | All rows | 50,160 | 2.9974 | **2.9941** | 2.9855 | **2.9823** | -0.020 (-0.046 to +0.007) | -0.044 | -0.030 |
+| Owned >= 1%, level-matched | 30,398 | 3.2411 | **3.2365** | 3.2278 | **3.2229** | -0.030 (-0.064 to +0.004) | -0.009 | -0.021 |
+| All rows, level-matched | 50,160 | 2.9974 | **2.9934** | 2.9855 | **2.9813** | -0.024 (-0.050 to +0.004) | -0.044 | -0.051 |
+
+**Level-matched variant** (`--level-matched`, variant 2 of this experiment). Outputs: `player_h1_level.*`.
+- **Method.** Before the swap, the odds means for season S are multiplied by k_S = sum of pi means / sum of odds
+  means over 2016-17 to S-1. k is 0.936-0.955, the same for both sides of a fixture. The model then gets pi's
+  goal level, and the odds supply only relative strength.
+- **Effect.** For players owned by 1% or more, RMSE falls by 0.0046 (3.2411 to 3.2365). That is double the
+  plug-in gain and about 7% of the FPL Bench gap. It improves on pi in all 6 seasons and in 60% of gameweeks.
+  The 95% CI still includes zero.
+- **By position.** Defenders gain most (3.104 to 3.092). Goalkeepers are flat (2.841 to 2.843).
+- **Calibration.** Expected goals and assists now match the pi run (0.132 and 0.112). Expected clean sheets rise
+  from 0.303 to 0.307. Mean xP is 3.712 against an actual 3.692, a bias of -0.021 vs -0.009.
 
 - **Effect.** The odds lower RMSE in 5 of 6 seasons (2023-24 is the exception) and in 53% of gameweeks. The gain
   is -0.0024 RMSE for players owned by 1% or more, which is not significant. That is about 3% of the 0.07 gap to
@@ -123,13 +136,13 @@ Script: `analysis/40_odds_player_backtest.py` (about 8 min). Outputs: `data/anal
 
 ## Recommendation
 - **Team level: the odds are clearly better** for the next gameweek, and a blend adds nothing (w is about 0.95-1).
-- **Player level, plug-in: a small gain, not significant.** RMSE for players owned by 1% or more falls by 0.0024,
-  about 3% of the FPL Bench gap. Swapping the odds into the current models is not worth a live odds feed on
-  this evidence. The odds are not where the 0.07 gap to the leaders comes from.
-- **If pursued, retrain rather than plug in.** Refit the fold models with odds lambdas as inputs. Odds exist from
-  2016-17, the same start as the training rows. The calibration would then match the odds' level.
-  A cheaper intermediate test: rescale the odds lambdas to pi's level, walk-forward, so that only their relative
-  strength is used. Either is a new model variant, to be logged as such. 2025-26 stays sealed.
+- **Player level: a small gain, not significant.** For players owned by 1% or more, RMSE falls by 0.0024 with the
+  plug-in and by 0.0046 level-matched. The level-matched gain is consistent (every season, 60% of gameweeks),
+  but it is about 7% of the FPL Bench gap, and its CI includes zero. On this evidence, odds alone do not justify a
+  live odds feed. Most of the 0.07 gap to the leaders lies elsewhere, probably in minutes and line-ups.
+- **If pursued, use the level-matched form, or retrain.** Refitting the fold models with odds lambdas as inputs
+  (odds exist from 2016-17, the same start as the training rows) is the remaining test. It is a new model
+  variant, to be logged as such. 2025-26 stays sealed.
   Adoption would need a dated `PROTOCOL.md` amendment and a new forecast fingerprint. The G1-G8 gates are unchanged.
 - Keep the pi-ratings for horizons beyond the next gameweek or so, and as the fallback when odds are missing.
 - **Live use needs a live odds source**, for example The Odds API (Premier League h2h and totals, with several

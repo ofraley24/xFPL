@@ -17,8 +17,12 @@ Scored like FPL Bench: RMSE of total points over player-fixtures whose owner sha
 and over all rows. Owner share = selected / (sum of selected over the round's rows / 15), because each squad
 holds 15 players (a slight overstatement, as players without a row are left out of the sum).
 CIs: block bootstrap over (season, gameweek).
-Output: data/analysis/odds_team_xg/player_h1.parquet, player_h1.json.
-Run: PYTHONUTF8=1 .venv/Scripts/python.exe analysis/40_odds_player_backtest.py [--seasons a,b]
+--level-matched: the odds means are first multiplied, per test season S, by one factor
+k_S = sum(pi means) / sum(odds means) over all fixtures of 2016-17 .. S-1 (walk-forward, from 39's matches.csv).
+The models then see pi's goal level, and the odds only contribute relative strength. This is variant 2 of
+this experiment.
+Output: data/analysis/odds_team_xg/player_h1[_level].parquet, player_h1[_level].json.
+Run: PYTHONUTF8=1 .venv/Scripts/python.exe analysis/40_odds_player_backtest.py [--seasons a,b] [--level-matched]
 """
 import importlib.util
 import json
@@ -55,7 +59,15 @@ def odds_lambdas():
     return pd.concat([h, a], ignore_index=True)
 
 
-def swap(te, lam):
+def level_factor(season):
+    """Walk-forward factor that puts the odds means on pi's level: training seasons before `season` only."""
+    m = pd.read_csv(OUT / "matches.csv")
+    tr = m[m.season < season]
+    return float((tr.pi_h.sum() + tr.pi_a.sum()) / (tr.pre_h.sum() + tr.pre_a.sum()))
+
+
+def swap(te, lam, k=1.0):
+    lam = lam.assign(o_for=lam.o_for * k, o_against=lam.o_against * k)
     t = te.merge(lam, on=["season", "fixture", "was_home"], how="left", validate="many_to_one")
     miss = int(t.o_for.isna().sum())
     if miss:
@@ -84,6 +96,9 @@ def main():
     lg_yel = full.drop_duplicates("deadline").set_index("deadline").log_lg_yel
     order = pd.Series(np.arange(len(full)), index=pd.MultiIndex.from_frame(full[["season", "element", "fixture"]]))
     lam = odds_lambdas()
+    level = "--level-matched" in args
+    sfx = "_level" if level else ""
+    kf = {}
     out, drift = [], {}
     for s in seasons:
         M = X13.load_model("dev", s)
@@ -94,7 +109,9 @@ def main():
         te0 = te0.sort_values("_o").reset_index(drop=True)
         seed = X13.SEED + 7 * int(s[:4]) + 1000
         res = {}
-        for v, te in (("pi", te0.copy()), ("odds", swap(te0.copy(), lam))):
+        k = level_factor(s) if level else 1.0
+        kf[s] = k
+        for v, te in (("pi", te0.copy()), ("odds", swap(te0.copy(), lam, k))):
             te = X13.prepare(te, lg_yel)
             r, _, _ = X13.predict_rows(M, te, np.random.default_rng(seed))
             res[v] = pd.concat([te[X24.KEEP + ["selected", "xg_for_pi", "xg_against_pi"]], r[X24.RES]], axis=1)
@@ -119,10 +136,10 @@ def main():
     d = d[d.total_points.notna()].copy()
     mgr = d.groupby(["season", "round"]).selected.transform("sum") / 15
     d["own_pct"] = 100 * d.selected / mgr
-    d.to_parquet(OUT / "player_h1.parquet", index=False)
+    d.to_parquet(OUT / f"player_h1{sfx}.parquet", index=False)
 
     res = {"note": "plug-in: fold models trained on pi lambdas; odds swapped in at prediction only",
-           "pi_rerun_vs_stored": drift, "by": {}}
+           "level_matched": level, "level_factor": kf, "pi_rerun_vs_stored": drift, "by": {}}
     for name, sub in (("owned_ge1pct", d[d.own_pct >= 1]), ("all_rows", d)):
         keys = sub.season + "_" + sub["round"].astype(str)
         e_pi, e_od = (sub.total_points - sub.xp_pi) ** 2, (sub.total_points - sub.xp_odds) ** 2
@@ -143,7 +160,7 @@ def main():
         r["mean_gw_rmse_pi"], r["mean_gw_rmse_odds"] = float(gw.a.mean()), float(gw.b.mean())
         r["gw_odds_better_share"] = float((gw.b < gw.a).mean())
         res["by"][name] = r
-    json.dump(res, open(OUT / "player_h1.json", "w"), indent=1)
+    json.dump(res, open(OUT / f"player_h1{sfx}.json", "w"), indent=1)
     print(json.dumps(res, indent=1))
 
 
