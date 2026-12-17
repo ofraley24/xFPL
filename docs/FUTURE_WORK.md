@@ -82,6 +82,12 @@ evaluation reports.
   not error in its form; size a discrepancy term from out-of-sample calibration error.
 - **Minutes given a start.** Only modestly better than simple baselines.
 
+- **Penalty-taker reassignment: paused 2026-12-17.** When the usual taker does not start, team-mates take 1.5-1.8x
+  the penalties the model gives them. Two pre-registered reallocations stopped at stage 1 (docs/PENALTY_TAKER_RESULTS.md):
+  the allocation fixes most of the absent-taker gap, but the walk-forward level factor mis-calibrates every group. If
+  resumed: a version 3 without a level factor, judged mainly on the sealed 2025-26 season (the development seasons
+  have informed three designs). Goal conservation (open play) stopped the same way (docs/CONSERVATION_RESULTS.md).
+
 ## Evaluation and benchmarks
 - **A clean FPL benchmark.** Compare against FPL's ep_next from the deadline snapshots once enough gameweeks
   have been collected; the archived xP field contains post-match information.
