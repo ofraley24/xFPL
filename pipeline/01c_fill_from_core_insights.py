@@ -11,6 +11,10 @@ When Understat is back, 01_fetch_understat.py refetches every listed match and e
 
     python pipeline/01c_fill_from_core_insights.py            # current season
     python pipeline/01c_fill_from_core_insights.py --dry-run  # report what would be filled
+    python pipeline/01c_fill_from_core_insights.py --provisional  # also matches FPL marks finished_provisional
+FPL sets a fixture's `finished` only when the whole gameweek is confirmed, so mid-gameweek every played match is
+finished_provisional only. --provisional (pipeline/table_update.py, the mid-gameweek league table) fills those
+too; the weekly refresh does not pass it, and it refills every Core-Insights match anyway.
 """
 import json
 import re
@@ -43,6 +47,7 @@ def load_manifest(base):
 
 def main():
     dry = "--dry-run" in sys.argv
+    prov = "--provisional" in sys.argv
     us_season, season, ci_season = current_season()
     base = RAW_API / "EPL" / us_season
     matches = json.loads((base / "matches.json").read_text())
@@ -56,7 +61,7 @@ def main():
     # fixture teams from FPL's fixtures.json (fpl_player_match.team_id is the player's CURRENT club, so a
     # transferred player's old rows name the wrong team)
     snaps = sorted(p for p in (DATA / "raw" / "fpl_api").iterdir() if (p / "fixtures.json").exists())
-    fx_done = [x for x in json.loads((snaps[-1] / "fixtures.json").read_text()) if x.get("finished")]
+    fx_done = [x for x in json.loads((snaps[-1] / "fixtures.json").read_text()) if x.get("finished") or (prov and x.get("finished_provisional"))]
     fixture_of = {(int(x["team_h"]), int(x["team_a"])): int(x["id"]) for x in fx_done}
     # the actual kickoff in Understat's convention (UK local time): Understat's schedule keeps a postponed or moved
     # match on its original date, and the crosswalk (10) pairs fixtures by kickoff within 36 hours
@@ -86,9 +91,12 @@ def main():
     us_of_code = dict(zip(pcw.code, pcw.us_player_id))
     scale = CI.load_scale()
 
-    filled, missing = [], []
+    filled, missing, unfill = [], [], []
     for m, f, h, a in todo:
         cm = ci_of.get((h, a))
+        if fpl[fpl.fixture == f].empty:   # FPL tables built from a snapshot taken before the match
+            missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f}: no FPL player rows yet)")
+            continue
         if cm is None:
             missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f})")
             continue
@@ -96,6 +104,15 @@ def main():
                                              S[S.match_id == cm.match_id], P[P.match_id == cm.match_id],
                                              fpl[fpl.fixture == f], us_of_code, pos_of_us, name_of_us, scale)
         n_syn = sum(int(r["player_id"]) >= 90_000_000 for side in "ha" for r in rj[side].values())
+        # Core-Insights posts a match's score before its shots: a fill without every goal's shot would give the
+        # ratings 0 xG (05_validate_data C5 would stop the run). Leave it for a later run, and undo an earlier fill.
+        g = sum(x["result"] in ("Goal", "OwnGoal") for x in sj["h"] + sj["a"])
+        if g != int(e["goals"]["h"]) + int(e["goals"]["a"]):
+            missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f}: shots incomplete, {g} of "
+                           f"{int(e['goals']['h']) + int(e['goals']['a'])} goals)")
+            if m.get("source") == CI.SOURCE:
+                unfill.append(m)
+            continue
         filled.append((m, e, sj, rj, th, ta, cm, f, n_syn))
     for x in missing:
         print("  not in Core-Insights yet:", x)
@@ -123,6 +140,18 @@ def main():
             t["history"].sort(key=lambda x: x["date"])
         manifest[str(e["id"])] = {"ci_match_id": cm.match_id, "fpl_fixture": f, "commit": sha, "filled_utc": now,
                                   "scale": scale, "players_new_to_understat": n_syn}
+    for m in unfill:   # back to an unplayed fixture, as Understat lists one
+        for side in "ha":
+            t = teams[str(m[side]["id"])]
+            t["history"] = [x for x in t["history"] if not (x["date"] == m["datetime"] and x.get("source") == CI.SOURCE)]
+        for sub in ("shots", "rosters"):
+            (base / sub / f"{m['id']}.json").unlink(missing_ok=True)
+        manifest.pop(str(m["id"]), None)
+        keep = {k: m[k] for k in ("id", "h", "a", "datetime")}
+        m.clear()
+        m.update({"id": keep["id"], "isResult": False, "h": keep["h"], "a": keep["a"], "goals": {"h": None, "a": None},
+                  "xG": {"h": None, "a": None}, "datetime": keep["datetime"]})
+        print(f"  unfilled {m['id']} {m['h']['title']} v {m['a']['title']} (shots incomplete)")
     (base / "matches.json").write_text(json.dumps(matches))
     (base / "teams.json").write_text(json.dumps(teams))
     (base / MANIFEST).write_text(json.dumps(manifest, indent=1))

@@ -24,6 +24,9 @@ also runs the flags refresh (analysis/37_flags_refresh.py): when a newer FPL sna
 laptop, plus the cloud collector's) shows changed injury flags, chance of playing or news, it re-applies the
 availability step to the forecast, writes data/forecasts/flags_*.json and the site is redeployed. It never changes
 the archived forecast the track record scores.
+While a gameweek is in progress, every check also runs the mid-gameweek table update (pipeline/table_update.py):
+after each matchday it rebuilds the predicted league table from FPL's results and Core-Insights' match data and the
+site is redeployed. It never touches the forecast.
 Before each deploy (refresh or flags refresh) the Onside benchmark CSV for the deadline is rewritten from the forecast
 the site will show (pipeline/export_onside_csv.py -> data/onside/); a failure is logged and changes nothing else.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
@@ -105,6 +108,20 @@ def flags_refresh():
         except subprocess.TimeoutExpired:
             fh.write("timed out\n")
             return 124
+
+
+def table_update():
+    """Mid-gameweek predicted league table (pipeline/table_update.py). Returns its exit code: 0 updated, 3 nothing
+    to do, else failed."""
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "pipeline" / "table_update.py")], cwd=ROOT, capture_output=True,
+                           text=True, timeout=1800, env={**os.environ, "PYTHONUTF8": "1"})
+        if r.returncode != 3:
+            log(f"table update: {(r.stdout.strip() or r.stderr.strip())[-300:]}")
+        return r.returncode
+    except subprocess.TimeoutExpired:
+        log("table update timed out")
+        return 124
 
 
 def onside_export():
@@ -214,6 +231,17 @@ def main():
                 STATE.write_text(json.dumps(state, indent=1))
             elif rc_f != 3:
                 log(f"flags refresh failed (rc={rc_f}); the site keeps the previous flags (log data/logs/flags_refresh.log)")
+        if not ready and not dry:
+            rc_t = table_update()
+            if rc_t == 0:
+                rc_d = deploy()
+                record_deploy(state, rc_d, nxt["deadline_time"], now)
+                log(f"table update: predicted league table rebuilt mid-gameweek; deploy rc={rc_d} "
+                    "(logs data/logs/table_update.log, deploy.log)")
+                STATE.write_text(json.dumps(state, indent=1))
+            elif rc_t != 3:
+                log(f"table update failed (rc={rc_t}); the site keeps the previous table, retried in 2 h "
+                    "(log data/logs/table_update.log)")
         pending = state.get("deploy_pending")
         last_d = state.get("last_deploy_attempt_utc")
         if pending and not dry and (last_d is None or now - datetime.fromisoformat(last_d.replace("Z", "+00:00"))
