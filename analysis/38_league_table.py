@@ -346,33 +346,51 @@ def summarise(res):
 
 
 def run_current(sigma, n_sims):
-    """Current EPL season: today's ratings, FPL's fixture list (finished results from Understat/Core-Insights)."""
+    """Current EPL season. Team ratings as of the last match in the match data (Understat/Core-Insights); results
+    played so far from FPL's fixture list, provisional ones included, so a result counts in the table as soon as FPL
+    has it even if the match data (and so the ratings) are a gameweek behind."""
     fx = pd.read_csv(ROOT / "data/fpl/fpl_fixtures.csv")
     season = fx.season.iloc[0]
     cw = pd.read_csv(ROOT / "data/crosswalk/team_crosswalk.csv")
     name = cw[cw.season == season].set_index("fpl_team_id").us_team
-    short = pd.read_csv(ROOT / "data/fpl/fpl_teams.csv")
     m0 = R11.load_matches_with_clock()
     now = m0.t.max() + pd.Timedelta(seconds=1)
     m, models = replay_all([now])
     y = int(season[:4])
     d = m[(m.league == "EPL") & (m.season == y)]
-    rem = fx[~fx.finished.astype(bool)].assign(home_team=lambda f: f.team_h.map(name), away_team=lambda f: f.team_a.map(name), bcd=False)
-    assert len(d) + len(rem) == len(fx) == 380, (len(d), len(rem))
+    fx = fx.assign(home_team=fx.team_h.map(name), away_team=fx.team_a.map(name), bcd=False)
+    assert fx.home_team.notna().all() and fx.away_team.notna().all() and len(fx) == 380
+    done = fx.finished.astype(bool) | fx.finished_provisional.astype(bool)
+    played = fx[done].rename(columns={"team_h_score": "home_goals", "team_a_score": "away_goals"})
+    assert played.home_goals.notna().all() and played.away_goals.notna().all()
+    played = played.astype({"home_goals": int, "away_goals": int})
+    rem = fx[~done]
+    # every match the ratings have seen must be a finished FPL fixture with the same score
+    chk = d.merge(played, on=["home_team", "away_team"], how="left", suffixes=("", "_fpl"))
+    bad = chk[(chk.home_goals != chk.home_goals_fpl) | (chk.away_goals != chk.away_goals_fpl)]
+    assert bad.empty, bad[["home_team", "away_team", "home_goals", "away_goals", "home_goals_fpl", "away_goals_fpl"]]
     teams = sorted(set(name))
     snap = models[setting(y)].snapshots[now]
     rng = np.random.default_rng(20261215)
-    P, pos = simulate(teams, d, rem, snap, "EPL", sigma, n_sims, rng)
+    P, pos = simulate(teams, played, rem, snap, "EPL", sigma, n_sims, rng)
     T = len(teams)
-    table = final_table(d).reindex(teams)
-    out = pd.DataFrame({"team": teams, "played": [((d.home_team == t) | (d.away_team == t)).sum() for t in teams],
-                        "pts_now": table.pts.to_numpy(), "exp_pts": P.mean(0), "p10": np.percentile(P, 10, 0),
+    table = final_table(played).reindex(teams)
+    L = snap["leagues"]["EPL"]
+    out = pd.DataFrame({"team": teams, "played": [int(((played.home_team == t) | (played.away_team == t)).sum()) for t in teams],
+                        "pts_now": table.pts.to_numpy(), "gd": table.gd.to_numpy(), "pos_now": table.pos.to_numpy(),
+                        "exp_pts": P.mean(0), "p10": np.percentile(P, 10, 0),
                         "p90": np.percentile(P, 90, 0), "exp_pos": pos.mean(0),
                         "p_title": (pos == 1).mean(0), "p_top4": (pos <= 4).mean(0), "p_top5": (pos <= 5).mean(0),
-                        "p_releg": (pos > T - 3).mean(0)})
+                        "p_releg": (pos > T - 3).mean(0), "att": [L["att"].get(t, 0.0) for t in teams], "def": [L["def"].get(t, 0.0) for t in teams]})
     out["pos_dist"] = [list(np.round([(pos[:, i] == k).mean() for k in range(1, T + 1)], 4)) for i in range(T)]
     out = out.sort_values("exp_pts", ascending=False)
-    meta = {"season": season, "as_of": str(m0.t.max()), "sigma": sigma, "n_sims": n_sims, "matches_played": len(d)}
+    last = pd.to_datetime(played.kickoff_time, utc=True).max().tz_localize(None)
+    lag = len(played) - len(d)
+    note = (f"team ratings as of {m0.t.max():%d %b}; the {lag} result{'s' if lag != 1 else ''} since "
+            f"{'are' if lag != 1 else 'is'} in the table only") if lag else None
+    meta = {"season": season, "as_of": str(pd.Timestamp.now().floor("min")), "as_of_ratings": str(m0.t.max()),
+            "last_result": str(last), "sigma": sigma, "n_sims": n_sims, "matches_played": len(played),
+            "matches_rated": len(d), "note": note}
     (OUT / "current_table.json").write_text(json.dumps({"meta": meta, "teams": out.to_dict("records")}, indent=1))
     print(meta)
     print(out.drop(columns="pos_dist").round(3).to_string(index=False))

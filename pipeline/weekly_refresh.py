@@ -134,6 +134,12 @@ def main():
         r.run("analysis/28_export_evidence.py", ok_codes=range(-64, 256))
     else:
         print("       season-to-date scoring failed: evidence.json left as it was")
+    # predicted league table (site page /premier-league-predicted-table). Not critical, as above. sigma 0.15 is the
+    # rating noise chosen on 2015-19 in the season backtest (38 --backtest); the export reads the backtest at that value.
+    if r.run("analysis/38_league_table.py", "--current", "--sigma", "0.15", "--sims", 10000, ok_codes=range(-64, 256)) == 0:
+        r.run("analysis/47_export_league_table.py", ok_codes=range(-64, 256))
+    else:
+        print("       league-table simulation failed: league_table.json left as it was")
     if fetch and "--no-elite" not in sys.argv:
         mins = next((sys.argv[i + 1] for i, x in enumerate(sys.argv[:-1]) if x == "--elite-minutes"), "100")
         r.run("pipeline/12_fetch_elite_ownership.py", "--max-minutes", mins, ok_codes=range(-64, 256))
