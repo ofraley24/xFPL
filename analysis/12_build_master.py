@@ -238,9 +238,11 @@ def build(md, us_states=None):
                          columns=["season", "fixture", "element", "tgt_np_goals", "tgt_pen_goals", "tgt_pen_att"])
     d = d.merge(tg, on=["season", "fixture", "element"], how="left")
     d = start_history(start_labels(d))
-    v = d[(d.season >= "2022-23") & (d.minutes > 0) & d.starts.notna()]
-    print(f"start label vs FPL `starts` (2022-23 on, appearances): agreement {(v.started == v.starts).mean():.4f} "
-          f"on {len(v):,} rows; label source: {d.start_label_src.value_counts().to_dict()}")
+    # FPL's `starts` is 0 for everyone in 2022-23 gameweeks 1-15 (not recorded then): skip gameweeks with no starts at all
+    recorded = d.groupby(["season", "round"]).starts.transform(lambda s: s.fillna(0).sum()) > 0
+    v = d[(d.season >= "2022-23") & (d.minutes > 0) & d.starts.notna() & recorded]
+    print(f"start label vs FPL `starts` (2022-23 on, appearances, gameweeks with starts recorded): agreement "
+          f"{(v.started == v.starts).mean():.4f} on {len(v):,} rows; label source: {d.start_label_src.value_counts().to_dict()}")
     d["sealed"] = d.season >= "2025-26"
     return d
 
