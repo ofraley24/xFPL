@@ -21,7 +21,9 @@ Steps (each timed; log in data/logs/weekly_refresh_<UTC>.log):
   4  match table, crosswalk (--incremental: only fixtures not yet matched), team ratings for the current
      season only (17 --current-only; earlier seasons are rated from their own deadline snapshots)
   5  features: scorer dataset (01), minutes (06), master (12)
-  6  track record of finished forecasts (29), forecast (26: writes nothing unless every gate passes), stats sheet (27)
+  6  track record of finished forecasts (29), forecast (26: writes nothing unless every gate passes), stats sheet (27).
+     When pipeline/live_model.txt says v2 for the next deadline, the forecast is 49_forecast_v2.py --live instead, after fetching past-match odds
+     (a failed fetch is logged; 49 then uses the newest saved odds, or its model without odds if they are too old)
   7  optional, after the forecast: top-10k/100k ownership and EO for the gameweek whose deadline passed last
      (12_fetch_elite_ownership.py, docs/ELITE_OWNERSHIP.md). ~16k requests at 5/s, about an hour the first time
      for a gameweek, seconds once cached; capped at --elite-minutes (default 100) and resumed by the next run.
@@ -36,6 +38,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from live_model import live_model, setting
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -86,6 +90,7 @@ def current_season_year():
 def main():
     full = "--full" in sys.argv
     fetch = "--no-fetch" not in sys.argv
+    setting()                     # a bad live_model.txt stops the run before anything is rebuilt
     r = Runner()
     t0 = time.time()
     print(f"weekly refresh ({'full' if full else 'incremental'}); log {r.log}")
@@ -125,7 +130,14 @@ def main():
     r.run("analysis/12_build_master.py")
 
     r.run("analysis/29_track_record.py")   # score forecasts whose gameweek has finished
-    r.run("analysis/26_forecast.py")
+    model = live_model()                   # for the next deadline in the newest snapshot
+    print(f"        model {model}", flush=True)
+    if model == "v2":
+        if fetch and r.run("analysis/49_forecast_v2.py", "odds", ok_codes=range(-64, 256)):
+            print("       odds fetch failed: the forecast uses the newest saved odds, or the model without odds if too old")
+        r.run("analysis/49_forecast_v2.py", "forecast", "--live")
+    else:
+        r.run("analysis/26_forecast.py")
     r.run("analysis/27_export_stats.py")
     # the method pages' evidence: the season to date, scored with the saved live model (no refit). Not critical:
     # a failure is logged and the refresh carries on, so the forecast is still deployed.

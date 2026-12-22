@@ -24,6 +24,8 @@ import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from live_model import setting
+
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT.parent / "xfpl-web"
 WORK = ROOT / "data" / "cloud_state"
@@ -46,6 +48,8 @@ MANIFEST = [
     "data/analysis/availability_horizon_predictions.parquet", "data/analysis/full_xp/",
     "data/logs/auto_refresh_state.json",
 ]
+if setting()[0] == "v2":      # what 49_forecast_v2.py reads besides the above (also before a dated start)
+    MANIFEST += ["data/models_v2/", "data/raw/football_data/"]
 SKIP_NAMES = {".DS_Store", "Thumbs.db"}
 
 

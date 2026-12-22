@@ -41,3 +41,20 @@ is not recomputed. Archived forecasts are unchanged and the track record still s
 (`forecast_*`), not the flags refreshes. Forecast parquet files now also keep the model's probabilities before
 flags and the start and substitute distributions (needed by the refresh).
 
+**2026-12-22: live forecast changed to model v2.**
+*What.* On the owner's decision, from gameweek 18 (deadlines from 2026-12-27) the published forecast is made by `analysis/49_forecast_v2.py` instead of `26_forecast.py`
+(`pipeline/live_model.txt`). v2 adds to the points model: a substitute indicator and substitute minutes, FPL threat and creativity
+shares, more inputs to the bonus ranking, a regularised minutes model, team rates mixed with ratings from the betting odds of
+matches already played (never the odds of the match being forecast), and a defensive-contribution model trained on all seasons
+under one definition. Availability is the mean of three boosted-tree models. Details: docs/MODEL_V2.md.
+*Evidence.* Choices were made on 2019-20 to 2024-25 and confirmed once on 2025-26 by a rule written beforehand
+(docs/MODEL_V2_PLAN.md); all three tests passed. 2025-26: RMSE given a start 3.084 to 3.074, availability log loss 0.435 to 0.419,
+full expectation (owned by 1% or more) RMSE 2.972 to 2.955. The defensive-contribution model was added after that, using
+2025-26, so its gain (hit log loss 0.375 to 0.369; total points within noise) has no clean test yet. 2025-26 had also been scored by
+earlier versions of the live model.
+*Held out.* No 2026-27 result was used to fit, choose or score v2.
+*Gates.* G1-G8 apply by the same rules, computed in v2's own code; G4 checks v2's training inputs. The check of the league
+yellow-rate helper is not repeated. Added: market rates near the ratings, and distributions shifted only slightly to the
+variance-reduced mean.
+*Track record.* It continues across the change. Each gameweek is scored with the forecast published before its deadline, and
+the forecast file names its model. Archived forecasts are not remade.
