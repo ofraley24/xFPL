@@ -80,6 +80,11 @@ def main():
                       "att": None if t.get("att") is None else round(t["att"], 4),
                       "def": None if t.get("def") is None else round(t["def"], 4)})
 
+    wi = cur.get("what_if_relegated")
+    what_if = wi and {"id": names[wi["team"]]["id"], "teams": [
+        {"id": names[t["team"]]["id"], "exp_pos": round(t["exp_pos"], 2),
+         **{k: t[k] for k in ("p_title", "p_top4", "p_top5", "p_releg", "pos_dist")}} for t in wi["teams"]]}
+
     bt = pd.read_csv(LT / "season_backtest.csv")
     test = bt[bt.season >= TEST_FROM]
     model = test[test.method == f"model s={sigma}"]
@@ -102,6 +107,7 @@ def main():
            "season": season,
            "meta": {k: meta.get(k) for k in ("as_of", "as_of_ratings", "matches_played", "played", "n_sims", "note")},
            "teams": teams,
+           "what_if_relegated": what_if,
            "backtest": {"league_seasons": int(seasons), "seasons_total": int(bt[bt.method == f"model s={sigma}"]
                                                                               .groupby(["league", "season"]).ngroups),
                         "leagues": sorted(model.league.unique().tolist()), "test_from": f"{TEST_FROM}-{(TEST_FROM + 1) % 100:02d}",

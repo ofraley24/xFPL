@@ -34,6 +34,7 @@ sp.loader.exec_module(R11)
 PARAMS = json.load(open(ROOT / "data/interim/pre2019/fitted_params_pre2019.json"))
 RHO = PARAMS["rho"]
 OUT = ROOT / "data" / "league_table"
+WHAT_IF_TEAM = "Manchester City"      # --current also gives the table with this team relegated off the pitch
 FD = OUT / "fd_raw"
 SEL = {int(r.season[:4]): (r.drift_lr, r.ha_lr) for r in pd.read_csv(ROOT / "docs/ratings_asof_selection.csv").itertuples()}
 FD_CODE = {"EPL": "E0", "Bundesliga": "D1", "La_liga": "SP1", "Serie_A": "I1", "Ligue_1": "F1"}
@@ -345,6 +346,22 @@ def summarise(res):
     print(sims.groupby(["split", "method"])[["bs_title", "bs_top4", "bs_bottom3"]].mean().round(4).to_string())
 
 
+def relegate(pos, i):
+    """Positions (S,T) when team i is relegated whatever its points: it takes last place and
+    every team below it moves up one. Every result stands, so the other teams' points do not change."""
+    out = pos - (pos > pos[:, [i]])
+    out[:, i] = pos.shape[1]
+    return out
+
+
+def position_chances(pos):
+    """Per-team summaries of simulated positions (S,T)."""
+    T = pos.shape[1]
+    return {"exp_pos": pos.mean(0), "p_title": (pos == 1).mean(0), "p_top4": (pos <= 4).mean(0),
+            "p_top5": (pos <= 5).mean(0), "p_releg": (pos > T - 3).mean(0),
+            "pos_dist": [list(np.round([(pos[:, i] == k).mean() for k in range(1, T + 1)], 4)) for i in range(T)]}
+
+
 def run_current(sigma, n_sims):
     """Current EPL season. Team ratings as of the last match in the match data (Understat/Core-Insights); results
     played so far from FPL's fixture list, provisional ones included, so a result counts in the table as soon as FPL
@@ -384,6 +401,8 @@ def run_current(sigma, n_sims):
                         "p_releg": (pos > T - 3).mean(0), "att": [L["att"].get(t, 0.0) for t in teams], "def": [L["def"].get(t, 0.0) for t in teams]})
     out["pos_dist"] = [list(np.round([(pos[:, i] == k).mean() for k in range(1, T + 1)], 4)) for i in range(T)]
     out = out.sort_values("exp_pts", ascending=False)
+    # the same simulated seasons with one team relegated by a points deduction or a ruling (website what-if table)
+    what_if = pd.DataFrame({"team": teams, **position_chances(relegate(pos, teams.index(WHAT_IF_TEAM)))})
     last = pd.to_datetime(played.kickoff_time, utc=True).max().tz_localize(None)
     lag = len(played) - len(d)
     note = (f"team ratings as of {m0.t.max():%d %b}; the {lag} result{'s' if lag != 1 else ''} since "
@@ -391,7 +410,9 @@ def run_current(sigma, n_sims):
     meta = {"season": season, "as_of": str(pd.Timestamp.now().floor("min")), "as_of_ratings": str(m0.t.max()),
             "last_result": str(last), "sigma": sigma, "n_sims": n_sims, "matches_played": len(played),
             "matches_rated": len(d), "note": note}
-    (OUT / "current_table.json").write_text(json.dumps({"meta": meta, "teams": out.to_dict("records")}, indent=1))
+    (OUT / "current_table.json").write_text(json.dumps(
+        {"meta": meta, "teams": out.to_dict("records"),
+         "what_if_relegated": {"team": WHAT_IF_TEAM, "teams": what_if.to_dict("records")}}, indent=1))
     print(meta)
     print(out.drop(columns="pos_dist").round(3).to_string(index=False))
 
