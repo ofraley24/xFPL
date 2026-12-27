@@ -58,3 +58,12 @@ yellow-rate helper is not repeated. Added: market rates near the ratings, and di
 variance-reduced mean.
 *Track record.* It continues across the change. Each gameweek is scored with the forecast published before its deadline, and
 the forecast file names its model. Archived forecasts are not remade.
+
+**2026-12-27: early forecasts, published separately.**
+*What.* On the owner's decision, while a gameweek is being played the site also offers an early forecast of the next ones, made by v2 from the matches played so far
+(`pipeline/early_forecast.py`, docs/EARLY_FORECAST.md). The live forecast stays the default and replaces it once the gameweek is over.
+*Gates.* All of v2's gates apply. Matches FPL has finished provisionally count as finished. G2 allows up to two played matches that are not in the team ratings yet, for early
+forecasts only; the live forecast's G2 is unchanged. Reason: detailed match data can arrive more than 17 hours after a match.
+*Evidence.* docs/HORIZON_RESULTS.md (v1, given a start, development seasons): one gameweek earlier, RMSE 3.0024 against 3.0016 and rank correlation 0.3115 against 0.3139.
+Who starts, and v2, were not tested this way; each early forecast is to be compared with the live one for the same deadline.
+*Track record.* Not affected: early forecasts are kept in `data/forecasts_early` and are never scored as the published forecast.

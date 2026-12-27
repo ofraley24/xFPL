@@ -5,7 +5,8 @@ pipeline/live_model.txt says v2 (docs/MODEL_V2_SWITCH.md).
     python analysis/49_forecast_v2.py fit        # once: every component on seasons before 2026-27 -> data/models_v2/
     python analysis/49_forecast_v2.py forecast   # next deadline -> data/forecasts_v2/ (options as 26: --dry-run, --snapshot X, --horizon N;
                                                  --no-odds forces the fallback model;
-                                                 --live writes to data/forecasts, which the site shows)
+                                                 --live writes to data/forecasts, which the site shows; --early counts matches FPL
+                                                 has finished provisionally and writes to data/forecasts_early: early_forecast.py)
     python analysis/49_forecast_v2.py check      # live input builders against the research inputs v2 was tested on
     python analysis/49_forecast_v2.py odds       # fetch this season's past-match odds (football-data.co.uk)
 
@@ -37,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 MODELS, FORECASTS, RES = DATA / "models_v2", DATA / "forecasts_v2", DATA / "research"
 SEASON, STALE = "2026-27", 21
+EARLY_MISSING = 2     # early forecasts only: played matches that may still lack detailed data (owner's decision 2026-12-27, docs/EARLY_FORECAST.md)
 KEY = ["season", "element", "fixture"]
 
 
@@ -305,8 +307,11 @@ def simulate(M, S, rng, J=40):
 
 def forecast(args):
     H = int(args[args.index("--horizon") + 1]) if "--horizon" in args else 8
-    dry, live = "--dry-run" in args, "--live" in args
+    dry, live, early = "--dry-run" in args, "--live" in args, "--early" in args
+    assert not (live and early), "an early forecast never goes to data/forecasts"
     snap, boot, fixtures = F26.latest_snapshot(args[args.index("--snapshot") + 1] if "--snapshot" in args else None)
+    if early:      # mid-gameweek FPL marks a played match finished_provisional only; every gate below then covers those matches too
+        fixtures = [{**f, "finished": bool(f["finished"] or f["finished_provisional"])} for f in fixtures]
     ev = pd.DataFrame(boot["events"])
     ev["deadline"] = pd.to_datetime(ev.deadline_time, utc=True).dt.tz_localize(None)
     now = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
@@ -322,7 +327,7 @@ def forecast(args):
         print(("PASS " if ok else "FAIL ") + name + ("  " + detail if detail else ""), flush=True)
 
     snap_t = pd.Timestamp(datetime.strptime(snap.name, "%Y%m%dT%H%M%SZ"))
-    print(f"model v2, {'LIVE' if live else 'review'} run\nsnapshot {snap.name}; next deadline GW{t} {deadline} UTC; gameweeks {rounds[0]}-{rounds[-1]}")
+    print(f"model v2, {'LIVE' if live else 'early' if early else 'review'} run\nsnapshot {snap.name}; next deadline GW{t} {deadline} UTC; gameweeks {rounds[0]}-{rounds[-1]}")
     gate("G1 deadline not passed, snapshot before it", now < deadline and snap_t < deadline, f"now {now:%Y-%m-%d %H:%M} UTC")
 
     # ---- G2, G3: data current and features rebuilt exactly (as 26)
@@ -337,7 +342,10 @@ def forecast(args):
     rt = pd.read_csv(F26.RATINGS / "fpl_team_fixture_ratings.csv")
     rt["was_home"] = rt.was_home.astype(str).eq("True")
     stale = done & set(rt[(rt.season == season) & rt.is_prediction].fixture)
-    gate("G2 every finished fixture rated from a deadline snapshot", not stale, f"rated from current state: {sorted(stale)[:10]}")
+    if early:
+        gate(f"G2 (early) at most {EARLY_MISSING} finished fixtures not yet rated", len(stale) <= EARLY_MISSING, f"not rated yet: {sorted(stale)[:10]}")
+    else:
+        gate("G2 every finished fixture rated from a deadline snapshot", not stale, f"rated from current state: {sorted(stale)[:10]}")
     fin = pm[pm.position.isin(list(F26.POS.values())) & pm.fixture_finished.astype(bool)]
     ph = F26.placeholders(boot, fixtures, season, rounds)
     us = F26.M12.understat_post_states()
@@ -480,6 +488,8 @@ def forecast(args):
         same = F26.FORECASTS / f"forecast_{season}_gw{t:02d}_{snap.name}.json"
         if same.exists() and not json.loads(same.read_text(encoding="utf-8"))["model"]["tag"].startswith("v2"):
             sys.exit(f"{same.name} is an archived forecast of another model: take a new snapshot (weekly_refresh.py --fresh-snapshot)")
+    if early:
+        F26.FORECASTS = DATA / "forecasts_early"
     if M["cfg"].lam:      # the file's expected goals per fixture are the rates the model used
         out = out.assign(xg_for_pi=out.lam_f, xg_against_pi=out.lam_a)
     F26.write(out, el, boot, fixtures, season, t, deadline, rounds, snap.name, M, gates, n_sub)

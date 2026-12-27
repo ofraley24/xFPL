@@ -94,7 +94,8 @@ def run(fh, script, *args, ok=(0,)):
     return rc
 
 
-def update(fh):
+def data_steps(fh):
+    """New results into the FPL tables, the match table and the crosswalk (also used by early_forecast.py)."""
     if snapshot_needed(fpl_finished()):
         run(fh, "pipeline/06_fetch_fpl_live.py")
     run(fh, "pipeline/08_build_fpl_tables.py")
@@ -109,6 +110,10 @@ def update(fh):
             raise RuntimeError("Understat QC failed for the EPL")
     run(fh, "pipeline/03_build_matches.py", "--source", "merged")
     run(fh, "pipeline/10_crosswalk_fpl_understat.py", "--incremental")
+
+
+def update(fh):
+    data_steps(fh)
     # settings as in weekly_refresh.py
     run(fh, "analysis/38_league_table.py", "--current", "--sigma", "0.15", "--sims", 10000)
     run(fh, "analysis/47_export_league_table.py")

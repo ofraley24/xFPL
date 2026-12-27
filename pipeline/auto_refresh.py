@@ -27,6 +27,8 @@ the archived forecast the track record scores.
 While a gameweek is in progress, every check also runs the mid-gameweek table update (pipeline/table_update.py):
 after each matchday it rebuilds the predicted league table from FPL's results and Core-Insights' match data and the
 site is redeployed. It never touches the forecast.
+The morning after each matchday, until the next deadline has its forecast, it also makes an early forecast of the next
+gameweeks (pipeline/early_forecast.py), kept apart in data/forecasts_early, and the site is redeployed.
 Before each deploy (refresh or flags refresh) the Onside benchmark CSV for the deadline is rewritten from the forecast
 the site will show (pipeline/export_onside_csv.py -> data/onside/); a failure is logged and changes nothing else.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
@@ -121,6 +123,20 @@ def table_update():
         return r.returncode
     except subprocess.TimeoutExpired:
         log("table update timed out")
+        return 124
+
+
+def early_forecast():
+    """Early forecast from the matches played so far (pipeline/early_forecast.py). Returns its exit code: 0 written, 3 nothing
+    to do, else failed."""
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "pipeline" / "early_forecast.py")], cwd=ROOT, capture_output=True,
+                           text=True, timeout=3600, env={**os.environ, "PYTHONUTF8": "1"})
+        if r.returncode != 3:
+            log(f"early forecast: {(r.stdout.strip() or r.stderr.strip())[-300:]}")
+        return r.returncode
+    except subprocess.TimeoutExpired:
+        log("early forecast timed out")
         return 124
 
 
@@ -242,6 +258,11 @@ def main():
             elif rc_t != 3:
                 log(f"table update failed (rc={rc_t}); the site keeps the previous table, retried in 2 h "
                     "(log data/logs/table_update.log)")
+        if not done_for and not dry and early_forecast() == 0:
+            rc_d = deploy()
+            record_deploy(state, rc_d, nxt["deadline_time"], now)
+            log(f"early forecast for GW{nxt['id']} on the site; deploy rc={rc_d} (logs data/logs/early_forecast.log, deploy.log)")
+            STATE.write_text(json.dumps(state, indent=1))
         pending = state.get("deploy_pending")
         last_d = state.get("last_deploy_attempt_utc")
         if pending and not dry and (last_d is None or now - datetime.fromisoformat(last_d.replace("Z", "+00:00"))
