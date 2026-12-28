@@ -6,7 +6,7 @@
 
 Every response is kept in data/raw/odds_api/player; analysis/113_odds_record.py scores them after the gameweek.
 
-Display only: no model reads this (the prices added nothing, docs/OUTSIDE_DATA_RESULTS.md). Not scheduled yet.
+Display only: no model reads this (the prices added nothing, docs/OUTSIDE_DATA_RESULTS.md). save_odds.py saves the raw prices on a schedule; this script is not scheduled.
 The output holds chances only, never a bookmaker's name or price. A chance is for a player who STARTS.
 
 Why a start: a bet stands if the player only comes on, but the prices barely allow for it. Against prices scaled to the average, players
