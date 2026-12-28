@@ -1,7 +1,7 @@
-# Model v4 (live from gameweek 20 of 2026-27)
+# Model v4 (live from gameweek 18 of 2026-27; "version 2" on the site)
 
 Built 2026-12-25. v4 = v3 with a new model of who starts and comes on in the **next** gameweek. Points per appearance, odds and later gameweeks are v3's.
-Owner's decision 2026-12-26: v2 for GW18 and GW19, v4 from GW20 (deadline 2027-01-05), so the split falls at the half of the season.
+Owner's decision 2026-12-28: v4 from GW18 (deadline 2026-12-29), called version 2 on the site. It replaces the decision of 2026-12-26 to wait until GW20.
 Design: docs/MODEL_V4_PLAN.md (frozen). Evidence: docs/MODEL_V4_RESULTS.md.
 
 | Part | Script |
@@ -38,8 +38,8 @@ Hourly task; each stage once, up to 4 tries. `day`: after v3's final run, on its
 **The late run is the one v4 is to be judged on**, and the laptop has to be on for it. Log: data/logs/v3_review.log, details in data/logs/v4_forecast.log.
 Unregister with `pipeline/register_v3_review.ps1 -Unregister` (stops v3's runs too).
 
-## How it is published (from GW20)
-`pipeline/live_model.txt` holds `v2 from 2026-12-27, v4 from 2027-01-02`. For each deadline from GW20:
+## How it is published (from GW18)
+`pipeline/live_model.txt` holds `v4 from 2026-12-27`. For each deadline from GW18:
 1. The refresh after the previous gameweek publishes **v2**, as now, so there is a forecast days ahead. v4 needs a snapshot at most 96 h old and learned its flags a day out.
 2. The `day` run replaces it with v4 about a day before the deadline.
 3. The `late` run replaces that 5 to 2 hours before the deadline. This is the last forecast, so it is the one the track record scores.
@@ -54,5 +54,5 @@ an archived forecast. If a run fails, the site keeps what it has (v4 day, else v
 - **Back to v2:** write `v2` in live_model.txt. If v4 is already on the site for that deadline, also run `auto_refresh.py --force`.
 
 ## Still open
-- The method page describes v2 (branch method-page-v2 of xfpl-web): it needs v4 text from GW20.
+- The old method-page draft (branch method-page-v2 of xfpl-web) describes the v2 of these documents. The How it works page replaced it.
 - Refit once a year: 55 needs the research environment C:\xfpl\research-venv and the season-end line-up dataset.

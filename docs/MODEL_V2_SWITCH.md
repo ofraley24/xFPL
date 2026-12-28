@@ -1,5 +1,6 @@
 # Switching the live forecast to model v2
 
+> **2026-12-28:** superseded: v4 is live from gameweek 18 (`docs/MODEL_V4.md`), so v2 is only the first draft after each gameweek. The site calls v4 "version 2".
 > **2026-12-26:** v2 is live for gameweeks 18 and 19, then v4 (`docs/MODEL_V4.md`). The switch file now holds `v2 from 2026-12-27, v4 from 2027-01-02`. From gameweek 20
 > v2 still makes the first forecast after each gameweek.
 

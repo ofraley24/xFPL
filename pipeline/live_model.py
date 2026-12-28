@@ -5,8 +5,10 @@
   v2                   analysis/49_forecast_v2.py --live (48_xp_model_v2.py; docs/MODEL_V2.md)
   v4                   v2 straight after the previous gameweek, then replaced by v4 about a day before the deadline and again
                        5 to 2 hours before it (57_forecast_v4.py, run by v3_review.py, published by publish_v4.py; docs/MODEL_V4.md)
-  v2 from 2026-12-27, v4 from 2027-01-02
+  v4 from 2026-12-27   or several, as in: v2 from 2026-12-27, v4 from 2027-01-02
                        each for deadlines on or after its date (UTC), v1 for earlier ones
+
+The site calls v4 "version 2" (owner's decision, 2026-12-28); code, files and tags keep v4.
 
 Read by weekly_refresh.py, v3_review.py, publish_v4.py and cloud_state.py. The file is tracked, so the cloud shadow run follows it
 once pushed. A change needs the owner's decision and a dated amendment. Switch-over: docs/MODEL_V2_SWITCH.md, docs/MODEL_V4.md.

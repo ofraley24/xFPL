@@ -30,7 +30,7 @@ day was refused because fixtures 166 and 169, played the day before, had no deta
 - Bonus and points can still be corrected by FPL.
 - A match without detailed data counts through FPL's minutes, starts and points only. The file's `early` block has the number of matches played and of
   those without detailed data, and the site shows both.
-- From gameweek 20 the live model is v4, whose first draft for each deadline is v2, so the early forecast matches that draft, not v4.
+- From gameweek 18 the live model is v4, whose first draft for each deadline is v2, so the early forecast matches that draft, not v4.
 
 ## How much is lost
 `HORIZON_RESULTS.md`: for v1, given a start, a forecast made one whole gameweek earlier had RMSE 3.0024 against 3.0016 and rank correlation 0.3115

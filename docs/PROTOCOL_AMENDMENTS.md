@@ -91,3 +91,11 @@ forecasts only; the live forecast's G2 is unchanged. Reason: detailed match data
 *Evidence.* docs/HORIZON_RESULTS.md (v1, given a start, development seasons): one gameweek earlier, RMSE 3.0024 against 3.0016 and rank correlation 0.3115 against 0.3139.
 Who starts, and v2, were not tested this way; each early forecast is to be compared with the live one for the same deadline.
 *Track record.* Not affected: early forecasts are kept in `data/forecasts_early` and are never scored as the published forecast.
+
+**2026-12-28: model v4 live from gameweek 18 instead of 20, published as "version 2".**
+*What.* On the owner's decision, v4 makes the published forecasts from gameweek 18 (deadline 2026-12-29 18:00 UTC). This replaces the split of 2026-12-26 (v2 for gameweeks 18 and 19).
+`pipeline/live_model.txt` holds `v4 from 2026-12-27`. Reason: v4 is the strongest model and nothing was left to be learned by waiting.
+*Name.* The site calls it version 2. Code, files, documents and the tags in the forecast files keep v4. What the documents call v2 is then the draft published after each gameweek,
+until v4 replaces it about a day before the deadline; it is never meant to be the last forecast, but is if every v4 run fails.
+*No change* to the model, its gates, its fit or its schedule. No 2026-27 result was looked at for this decision; v4 has not been scored on 2026-27.
+*Track record.* The change of model falls between gameweeks 17 and 18. The note of 2026-12-26 on later team news applies from gameweek 18.

@@ -1,6 +1,6 @@
 # Model v3 (for review, not live)
 
-> **2026-12-26:** still never published alone, but v4 (live from gameweek 20) runs on top of it. The points under "Before it could go live" were settled for v4: see
+> **2026-12-26:** still never published alone, but v4 (live from gameweek 18) runs on top of it. The points under "Before it could go live" were settled for v4: see
 > `docs/MODEL_V4.md`.
 
 Built 2026-12-24. v3 = v2 plus three inputs for the **next** gameweek. Later gameweeks are v2's, unchanged.

@@ -7,7 +7,7 @@ decision · **generated** = rewritten by a script, never edit by hand · **histo
 | Document | Status | What it answers |
 |---|---|---|
 | `MODEL_V2.md`, `MODEL_V2_SWITCH.md` | current | The model for gameweeks 18-19, and the first draft for each later gameweek; how the switch works |
-| `MODEL_V4.md` | current | The model from gameweek 20: parts, live sources, how and when it is published |
+| `MODEL_V4.md` | current | The model from gameweek 18 ("version 2" on the site): parts, live sources, how and when it is published |
 | `EARLY_FORECAST.md` | current | Early forecasts of the next gameweeks while one is being played: when, how, kept apart |
 | `MODEL_V3.md` | current | The layer v4 is built on (own odds, all-competition line-ups, flags as inputs). Never published alone |
 | `PROTOCOL_AMENDMENTS.md` | log | Every change of rule, gate or live model, with its evidence. The authority when documents disagree |
@@ -28,7 +28,7 @@ by hand-run comparison scripts: `MODEL_V2_REVIEW.md` (50), `MODEL_V3_REVIEW.md` 
 |---|---|---|
 | v2 | `MODEL_V2_PLAN.md` -> `MODEL_V2.md` | Adopted |
 | v3: outside data | `OUTSIDE_DATA_PLAN.md` -> `OUTSIDE_DATA_RESULTS.md` | Adopted as the base of v4 |
-| v4: who starts | `MODEL_V4_PLAN.md` -> `MODEL_V4_RESULTS.md` (also lists what did not help) | Adopted from gameweek 20 |
+| v4: who starts | `MODEL_V4_PLAN.md` -> `MODEL_V4_RESULTS.md` (also lists what did not help) | Adopted from gameweek 18 |
 | Flags and transfers as inputs | `AVAILABILITY_FLAGS_PLAN.md` -> `AVAILABILITY_FLAGS_RESULTS.md`, `BENCH_FLAGS.md` | Passed; the idea lives on in v3 and v4 |
 | Injured or dropped | `DROPPED_PLAN.md` -> `DROPPED_RESULTS.md` | Passed; not published in v1; injury history is an input of v4 |
 | Bookmaker odds for team goals | `ODDS_TEAM_XG.md` | Better at team level, small gain per player; used from v2 on |

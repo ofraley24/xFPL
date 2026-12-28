@@ -15,9 +15,9 @@ The approach has three stages:
    gameweek, validated out-of-sample against actual FPL points and against
    baselines.
 
-## Current status (2026-12-26)
-Live since October 2026, at https://quantfpl.com since December. The published model changes during 2026-27: **v1** to gameweek 17, **v2** for 18 and 19, **v4** from
-gameweek 20 (`pipeline/live_model.txt`). The site shows two numbers for each player: xP if he starts, and the full expectation P(start) x xP|start + P(sub) x xP|sub.
+## Current status (2026-12-28)
+Live since October 2026, at https://quantfpl.com since December. The published model changes during 2026-27: **v1** to gameweek 17, **v4** from
+gameweek 18 (`pipeline/live_model.txt`), which the site calls version 2. The site shows two numbers for each player: xP if he starts, and the full expectation P(start) x xP|start + P(sub) x xP|sub.
 
 - How the live models work: `docs/MODEL_V2.md`, `docs/MODEL_V4.md`. Changes of rule or model: `docs/PROTOCOL_AMENDMENTS.md`.
 - Which document is current: `docs/INDEX.md`. What each script does: `analysis/README.md`. For AI agents: `CLAUDE.md`.
