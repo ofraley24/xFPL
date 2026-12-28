@@ -11,6 +11,7 @@ Everything else is run by hand or is a finished study.
 | `48_xp_model_v2.py`, `49_forecast_v2.py` | LIVE from GW18 as the first draft after each gameweek. `49 --live` writes the published file; without it, a review file. BASE for v3 and v4 |
 | `51_squad_v3.py`, `52_forecast_v3.py` | LIVE as part of v4 (GW18 on); v3 alone is review only |
 | `56_squad_v4.py`, `57_forecast_v4.py` | LIVE from GW18, published by `../pipeline/publish_v4.py` |
+| `61_forecast_v4dc.py`, `62_compare_v4dc.py` | 61 is LIVE from GW18: v4 plus the defcon and yellow-card models, run by `v3_review.py`, which falls back to 57 (`../docs/MODEL_V4DC.md`). 62 compares it with plain v4 |
 | `37_flags_refresh.py` | LIVE between refreshes for v1 and v2; leaves v4 alone |
 | `13_xp_model.py`, `30_availability.py`, `31_full_xp.py` | BASE. v1's models; 13 also holds shared simulation code |
 | `08_split_half_eb.py`, `21_regression_check.py`, `22_build_horizon_rows.py` | BASE, though they look like old studies: 13 loads 08; 26 loads 21 and 22 |
@@ -45,7 +46,7 @@ Two numbers are used twice (`33`, `42`): give the full name. `09`, `11` and `34`
 
 ## `research/`
 The experiments behind v2 (`00`-`69`), v3 (`70`-`90`) and v4 (`91`-`103`), with `lib_player.py` and `lib_team.py`. They read a frozen copy of the data without 2026-27
-(`00_freeze.py`). `110_betfair_build.py` tidies the Betfair prices, 2026-27 included (`../docs/BETFAIR_DATA.md`); `130_betfair_paper.py` scores the 2026-27 paper test and logs every back and lay on offer (run by hand after a refresh; its rule file is frozen); `111`-`118`, `123`-`129`, `131` and `betfair_lib.py` test the model against them (`../docs/BETFAIR_RESULTS.md`). `120` gives upper bounds for what is left in v4; `121`, `122` probe availability in gameweeks 2-8 (`../docs/FUTURE_WORK.md`). **Live code loads three files from here** (table above), so this folder cannot be archived as a whole.
+(`00_freeze.py`). `110_betfair_build.py` tidies the Betfair prices, 2026-27 included (`../docs/BETFAIR_DATA.md`); `130_betfair_paper.py` scores the 2026-27 paper test and logs every back and lay on offer (run by hand after a refresh; its rule file is frozen); `111`-`118`, `123`-`129`, `131` and `betfair_lib.py` test the model against them (`../docs/BETFAIR_RESULTS.md`). `120` gives upper bounds for what is left in v4; `121`, `122` probe availability in gameweeks 2-8 (`../docs/FUTURE_WORK.md`). `132`-`139` are the match-event sub-models: corners, defensive volume, cards, bonus (`../docs/SUBMODELS_RESULTS.md`; set PYTHONPATH to this folder). **Live code loads three files from here** (table above), so this folder cannot be archived as a whole.
 
 ## `../pipeline/`
 | Script | Role |

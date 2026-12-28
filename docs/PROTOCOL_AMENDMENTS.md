@@ -99,3 +99,13 @@ Who starts, and v2, were not tested this way; each early forecast is to be compa
 until v4 replaces it about a day before the deadline; it is never meant to be the last forecast, but is if every v4 run fails.
 *No change* to the model, its gates, its fit or its schedule. No 2026-27 result was looked at for this decision; v4 has not been scored on 2026-27.
 *Track record.* The change of model falls between gameweeks 17 and 18. The note of 2026-12-26 on later team news applies from gameweek 18.
+
+**2026-12-28: defcon and yellow-card models added to v4 from gameweek 18.**
+*What.* On the owner's decision, the published "version 2" is v4 with a team x opponent forecast of defensive actions in the defcon model and of yellow cards in the card model
+(`analysis/61_forecast_v4dc.py`, docs/MODEL_V4DC.md; tags `v4dc_...`). If that script fails, plain v4 is published. v4's own code and fitted models are unchanged.
+*Evidence.* Defcon hits: +157 nats in 2020-21 to 2024-25, +22.1 (+8.0 to +36.7) in 2025-26. Yellow cards: +26.7 (+12.8 to +39.8) and +1.5 (-4.5 to +7.4), so no clear gain in 2025-26.
+The defcon form that passed was not the one named in the plan (docs/SUBMODELS_RESULTS.md); 2025-26 has been used before. Expected effect on points is very small.
+*Held out.* No 2026-27 result was used to fit, choose or score it.
+*Gates.* All of v4's gates apply; five were added (docs/MODEL_V4DC.md), none loosened.
+*Track record.* It continues across the change. The backfill of gameweeks 1 to 16 (next entry) is plain v4, without these parts.
+

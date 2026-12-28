@@ -9,6 +9,7 @@ decision · **generated** = rewritten by a script, never edit by hand · **histo
 | `MODEL_V2.md`, `MODEL_V2_SWITCH.md` | current | The model for gameweeks 18-19, and the first draft for each later gameweek; how the switch works |
 | `MODEL_V4.md` | current | The model from gameweek 18 ("version 2" on the site): parts, live sources, how and when it is published |
 | `EARLY_FORECAST.md` | current | Early forecasts of the next gameweeks while one is being played: when, how, kept apart |
+| `MODEL_V4DC.md` | current | Live from gameweek 18 as part of "version 2": the defcon and yellow-card models added to v4 |
 | `MODEL_V3.md` | current | The layer v4 is built on (own odds, all-competition line-ups, flags as inputs). Never published alone |
 | `PROTOCOL_AMENDMENTS.md` | log | Every change of rule, gate or live model, with its evidence. The authority when documents disagree |
 | `CLOUD_RUN.md` | current | Working set, R2 bundle, cloud shadow run. Makes v2 at most |
@@ -35,6 +36,7 @@ by hand-run comparison scripts: `MODEL_V2_REVIEW.md` (50), `MODEL_V3_REVIEW.md` 
 | Beating the exchange scorer price | `BETFAIR_PLAN.md` -> `BETFAIR_RESULTS.md` | Round 1 stopped by its rule (-3.9%). Round 2: the model foresees price moves after line-ups, but no betting rule passes; lead = lays only at 2.5 or more with a model edge of 3-9%, in a paper test on our 2026-27 recordings (`130_betfair_paper.py`, rule frozen). 2025-26 not used |
 | Penalty-taker reassignment | `PENALTY_TAKER_PLAN.md`, `_V2.md` -> `PENALTY_TAKER_RESULTS.md` | Stopped by its rule, paused |
 | Goals tied to the team total | `CONSERVATION_PLAN.md` -> `CONSERVATION_RESULTS.md` | Stopped by its rule |
+| Corner, defensive-volume and other match-event sub-models | `SUBMODELS_PLAN.md` -> `SUBMODELS_RESULTS.md` | Corners: no use, even with the actual count. Defensive volume and team yellow cards: small gains, live from gameweek 18 (`MODEL_V4DC.md`). Bonus from defcon rate: a lead |
 | Set pieces, bonus base rate, saves | `STARTER_RANKING_PLAN.md` -> `STARTER_RANKING_RESULTS.md` | No candidate passed |
 | Forecasting 1-8 gameweeks ahead | `HORIZON_PLAN.md` -> `HORIZON_RESULTS.md`, `HORIZON_RESULTS_sealed.md`, `AUDIT_HORIZON.md` | Intervals for sums over gameweeks are **not** supported: do not show them |
 | Rest-of-season projections | `SEASON_PROJECTION_PLAN.md` -> `SEASON_PROJECTION_RESULTS.md` | Research, for the half-season review post |

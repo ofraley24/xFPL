@@ -8,6 +8,8 @@ Started hourly by the task "xFPL v3 review" (pipeline/register_v3_review.ps1; no
   final  26 to 2 hours before it, on an FPL snapshot at most 13 h old: the forecast v3 is to be judged on
   day    v4 on the snapshot of v3's final run (its version for day-old information)
   late   v4 5 to 2 hours before the deadline, on a new light FPL snapshot: the forecast v4 is to be judged on
+v4 is made by 61_forecast_v4dc.py --live (v4 with the defcon and yellow-card models of docs/MODEL_V4DC.md; owner's decision 2026-12-28). If that
+fails, 57_forecast_v4.py makes it without them, from the same snapshot.
 Each stage runs once; a failed one is retried hourly, at most 4 times. It waits while auto_refresh.py is working. The late run's snapshot is an
 ordinary one (as at 20:00); nothing else the live pipeline reads is changed. Each stage costs up to 4 of The Odds API's 500 free monthly credits.
     python pipeline/v3_review.py [--dry-run] [--now 2026-12-28T20:00:00]     Log: data/logs/v3_review.log
@@ -96,7 +98,7 @@ def run_v4(now, state):
     s, k = state.setdefault(str(gw), {}), "v4_" + stage
     s[k + "_tries"] = s.get(k + "_tries", 0) + 1
     STATE.write_text(json.dumps(state, indent=1))
-    fc = str(ROOT / "analysis" / "57_forecast_v4.py")
+    fc, plain = str(ROOT / "analysis" / "61_forecast_v4dc.py"), str(ROOT / "analysis" / "57_forecast_v4.py")
     with open(LOGS / "v4_forecast.log", "a", encoding="utf-8") as f:
         f.write(f"\n=== GW{gw} {stage} {now:%Y-%m-%dT%H:%M:%SZ}\n")
         f.flush()
@@ -105,7 +107,13 @@ def run_v4(now, state):
             go(str(ROOT / "pipeline" / "06_fetch_fpl_live.py"), "--skip-players")       # if it fails, the newest snapshot is used (the script's age gate decides)
             snap = max(p.name for p in (DATA / "raw" / "fpl_api").iterdir() if (p / "bootstrap.json").exists())
             go(str(ROOT / "analysis" / "52_forecast_v3.py"), "odds")
-        rc = go(fc, "--snapshot", snap, "--version", "last" if stage == "late" else "24")
+        opt = ("--snapshot", snap, "--version", "last" if stage == "late" else "24")
+        rc = go(fc, "forecast", "--live", *opt)
+        fell = rc != 0
+        if fell:
+            rc = go(plain, *opt)
+    if fell:
+        log(f"GW{gw} {stage}: 61_forecast_v4dc.py failed, v4 made without the new defcon and yellow-card models (log data/logs/v4_forecast.log)")
     s.update({k: "done" if rc == 0 else f"failed rc={rc}", k + "_snapshot": snap})
     STATE.write_text(json.dumps(state, indent=1))
     log(f"GW{gw} {stage} v4 forecast from {snap}: " + ("written to data/forecasts_v4" if rc == 0 else f"failed rc={rc} (log data/logs/v4_forecast.log)"))

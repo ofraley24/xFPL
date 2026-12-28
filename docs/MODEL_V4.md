@@ -9,6 +9,7 @@ Design: docs/MODEL_V4_PLAN.md (frozen). Evidence: docs/MODEL_V4_RESULTS.md.
 | Fits the squad networks and the availability models on seasons before 2026-27 and exports them (research environment) | analysis/55_fit_v4.py |
 | Same models and inputs in the pinned environment: plain numpy, live sources | analysis/56_squad_v4.py |
 | Forecast: runs v3 unchanged, then replaces next-gameweek P(start) and P(sub) | analysis/57_forecast_v4.py |
+| Live from gameweek 18 with the defcon and yellow-card models added | analysis/61_forecast_v4dc.py, `MODEL_V4DC.md` |
 | Comparison with v3 | analysis/58_compare_v4.py -> docs/MODEL_V4_REVIEW.md |
 | Schedule | pipeline/v3_review.py (task "xFPL v3 review") |
 
