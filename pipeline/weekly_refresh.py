@@ -23,6 +23,7 @@ Steps (each timed; log in data/logs/weekly_refresh_<UTC>.log):
   5  features: scorer dataset (01), minutes (06), master (12)
   6  track record of finished forecasts (29), forecast (26: writes nothing unless every gate passes), stats sheet (27).
      When pipeline/live_model.txt says v2 for the next deadline, the forecast is 49_forecast_v2.py --live instead, after fetching past-match odds
+     (v4 starts from v2 too: v3_review.py replaces it near the deadline, and a later refresh leaves a published v4 forecast alone)
      (a failed fetch is logged; 49 then uses the newest saved odds, or its model without odds if they are too old)
   7  optional, after the forecast: top-10k/100k ownership and EO for the gameweek whose deadline passed last
      (12_fetch_elite_ownership.py, docs/ELITE_OWNERSHIP.md). ~16k requests at 5/s, about an hour the first time
@@ -39,7 +40,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from live_model import live_model, setting
+from live_model import live_model, setting, v4_on_site
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -132,7 +133,9 @@ def main():
     r.run("analysis/29_track_record.py")   # score forecasts whose gameweek has finished
     model = live_model()                   # for the next deadline in the newest snapshot
     print(f"        model {model}", flush=True)
-    if model == "v2":
+    if model == "v4" and (on_site := v4_on_site()):
+        print(f"       forecast step skipped: v4 is already published for this deadline ({on_site})")
+    elif model in ("v2", "v4"):
         if fetch and r.run("analysis/49_forecast_v2.py", "odds", ok_codes=range(-64, 256)):
             print("       odds fetch failed: the forecast uses the newest saved odds, or the model without odds if too old")
         r.run("analysis/49_forecast_v2.py", "forecast", "--live")

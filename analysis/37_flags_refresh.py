@@ -17,7 +17,7 @@ that the track record scores (29_track_record.py). Output: data/forecasts/flags_
 (+ .parquet), which the website's sync-data prefers when it is newer than the forecast for the same deadline.
 Gates (all must pass, else nothing is written): deadline not passed; snapshot before the deadline; probabilities
 valid; team balance; mixture consistent. A player no longer in FPL's list is treated as not available.
-Exit codes: 0 written, 3 nothing to do (no forecast for this deadline, no newer snapshot or no flag change),
+Exit codes: 0 written, 3 nothing to do (no forecast for this deadline, a v4 forecast, no newer snapshot or no flag change),
 1 a gate failed. Options: --dry-run (report, write nothing), --snapshot <dir name> (default newest),
 --force (write even if no flag changed); for tests only: --forecasts <dir> (default data/forecasts),
 --now <ISO time, UTC> (default now).
@@ -92,6 +92,10 @@ def main():
         sys.exit(3)
     base_pq = base[-1]
     base_snap = name.match(base_pq.name).group(1)
+    tag = json.loads(base_pq.with_suffix(".json").read_text(encoding="utf-8"))["model"]["tag"]
+    if tag.startswith("v4"):   # flags are inputs of v4's availability model: the multiplier here would count them twice
+        print(f"flags refresh: {base_pq.name} is a v4 forecast ({tag}); its late run picks up new flags; nothing to do")
+        sys.exit(3)
     out = pd.read_parquet(base_pq)
     if not {"p_start_model", "pmf", "pmf_sub"} <= set(out.columns):
         print(f"flags refresh: {base_pq.name} predates the flags refresh (no saved model probabilities); nothing to do")

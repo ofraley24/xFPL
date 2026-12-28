@@ -1,5 +1,8 @@
 # Switching the live forecast to model v2
 
+> **2026-12-26:** v2 is live for gameweeks 18 and 19, then v4 (`docs/MODEL_V4.md`). The switch file now holds `v2 from 2026-12-27, v4 from 2027-01-02`. From gameweek 20
+> v2 still makes the first forecast after each gameweek.
+
 **Approved by the owner 2026-12-22, from gameweek 18.** `pipeline/live_model.txt` holds `v2 from 2026-12-27`: v2 for deadlines on or
 after that date, v1 for GW17 (2026-12-26). The date keeps every GW17 run on v1, including the cloud replay of the GW17 bundle.
 

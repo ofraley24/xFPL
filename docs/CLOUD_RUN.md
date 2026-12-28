@@ -1,5 +1,7 @@
 # Cloud run of the weekly refresh: working set (phase 2, 2026-12-11)
 
+> **2026-12-26:** the cloud replays v1 or v2 only. From gameweek 20 the laptop publishes v4 near the deadline (`docs/MODEL_V4.md`), which the shadow run does not make or check.
+
 Goal: let a cloud runner (GitHub Actions) run `pipeline/weekly_refresh.py` when the laptop cannot, with the gates
 (G1-G8) unchanged. This note records what the refresh needs. Nothing here changes the pipeline yet.
 

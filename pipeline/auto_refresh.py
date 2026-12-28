@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the weekly refresh as soon as the sources have the finished gameweek (launchd, every 10 minutes).
+"""Run the weekly refresh as soon as the sources have the finished gameweek (Windows Task Scheduler, every 10 minutes).
 
 Each check reads FPL's gameweek list (one request, nothing saved). The refresh runs when
   * every match of the gameweek before the next deadline is FINISHED by FPL (match over and its bonus confirmed:

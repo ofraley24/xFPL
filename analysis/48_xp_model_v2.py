@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xP model v2 (research candidate, NOT used by the live pipeline). Builds on 13_xp_model.py; docs/MODEL_V2.md.
+"""xP model v2 (live from gameweek 18 of 2026-27 through 49_forecast_v2.py; v3 and v4 build on it). Builds on 13_xp_model.py; docs/MODEL_V2.md.
 
 Changes against 13, each switchable (Cfg) so that it can be ablated:
   sub     goal, assist, conceded and own-goal rates get a substitute indicator and a substitute-specific minutes slope.

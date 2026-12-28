@@ -41,6 +41,17 @@ is not recomputed. Archived forecasts are unchanged and the track record still s
 (`forecast_*`), not the flags refreshes. Forecast parquet files now also keep the model's probabilities before
 flags and the start and substitute distributions (needed by the refresh).
 
+
+**2026-12-20: sealed seasons viewed descriptively (form analysis for a Reddit post).**
+*What.* On the owner's decision, a descriptive analysis of whether last match's goals or xG predict scoring
+(branding/analysis/form_effect.py, outside this repo) used every season of `scorer_assist_dataset.parquet`,
+including the sealed 2025-26 and the 2026-27 rows. Midfielders and forwards with 60+ minutes in consecutive
+appearances (32,397 rows); observed scoring compared with a logistic baseline on prior non-penalty xG/90.
+*What was seen.* Scoring last match raised the observed/expected ratio to 1.067 (vs 0.977 after not scoring);
+non-penalty goals only, 1.043 (p 0.046); a 0 npxG last match, 0.903. No model was fitted or tuned on this.
+*Consequence.* The holdout is no longer blind to these results. Any later model change motivated by them (a
+recent-form, penalty-duty or role-change feature) must say so, and its 2025-26 result is not a clean test of it.
+
 **2026-12-22: live forecast changed to model v2.**
 *What.* On the owner's decision, from gameweek 18 (deadlines from 2026-12-27) the published forecast is made by `analysis/49_forecast_v2.py` instead of `26_forecast.py`
 (`pipeline/live_model.txt`). v2 adds to the points model: a substitute indicator and substitute minutes, FPL threat and creativity
@@ -58,6 +69,19 @@ yellow-rate helper is not repeated. Added: market rates near the ratings, and di
 variance-reduced mean.
 *Track record.* It continues across the change. Each gameweek is scored with the forecast published before its deadline, and
 the forecast file names its model. Archived forecasts are not remade.
+
+**2026-12-26: live forecast changed to model v4 from gameweek 20.**
+*What.* On the owner's decision, v2 makes the published forecasts for gameweeks 18 and 19 and v4 (`analysis/57_forecast_v4.py`) from gameweek 20 (deadlines from
+2027-01-02), so the change falls at the half of the season. Switch: `pipeline/live_model.txt`. v3 is not published on its own.
+*Change.* v4 = v2 with three-competition line-ups, FPL's flags as model inputs and the next matches' own betting odds (v3), and a new model of who starts and comes on
+in the next gameweek. This ends v2's rule of never using the odds of the match being forecast. Details: docs/MODEL_V3.md, docs/MODEL_V4.md.
+*Publication.* v2 is published after the previous gameweek, replaced by v4 about a day before the deadline and again 5 to 2 hours before it. A forecast is
+published only if all its gates pass; otherwise the earlier one stays.
+*Evidence.* Design frozen and confirmed once on 2025-26 by a rule written beforehand (docs/MODEL_V4_PLAN.md, docs/MODEL_V4_RESULTS.md): RMSE 3.026 (v2), 3.012 (v3),
+2.990 (v4), players owned by 1% or more. Later looks at 2025-26, including the live-input check, are repeats.
+*Held out.* No 2026-27 result was used to fit, choose or score v4. It is judged by the track record of forecasts made before their deadlines.
+*Track record.* It continues across the change and scores the last forecast before each deadline, so from gameweek 20 the late v4 run. That run knows later team news than
+v1's and v2's forecasts did, so part of any improvement over them comes from the timing. FPL's projection at the deadline is the comparison with equal or later news.
 
 **2026-12-27: early forecasts, published separately.**
 *What.* On the owner's decision, while a gameweek is being played the site also offers an early forecast of the next ones, made by v2 from the matches played so far
