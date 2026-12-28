@@ -1,7 +1,7 @@
 """Bookmakers' anytime-scorer and assist prices for the forecast's next gameweek, as chances, for the site's Player props page.
 
   player_odds.py --forecast <forecast.json> --out <player_odds.json>          asks The Odds API (up to 20 credits: 2 markets x 10 matches)
-  player_odds.py ... --saved <folder>                                         uses saved responses, asks nothing
+  player_odds.py ... --saved <folder>                                         uses saved responses (the newest of each match), asks nothing
   player_odds.py ... --gw 18                                                  a later gameweek of the forecast's fixture list
 
 Every response is kept in data/raw/odds_api/player; analysis/113_odds_record.py scores them after the gameweek.
@@ -123,7 +123,7 @@ def main():
                                 and abs((when(e["commence_time"]) - when(f["kickoff"])).total_seconds()) < 36 * 3600), None)
     got = {}
     if o.saved:
-        evs = [e for p in sorted(Path(o.saved).glob("*.json")) for e in [json.loads(p.read_text(encoding="utf8"))] if isinstance(e, dict) and "bookmakers" in e]
+        evs = [e for p in sorted(Path(o.saved).glob("*.json"), reverse=True) for e in [json.loads(p.read_text(encoding="utf8"))] if isinstance(e, dict) and "bookmakers" in e]
         got = {f["id"]: find(f, evs) for f in fixtures}
     else:
         k = key(); evs, left = ask(f"/sports/{SPORT}/events", k); keep = ROOT / "data/raw/odds_api/player"; keep.mkdir(parents=True, exist_ok=True)

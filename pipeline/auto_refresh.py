@@ -29,6 +29,8 @@ after each matchday it rebuilds the predicted league table from FPL's results an
 site is redeployed. It never touches the forecast.
 The morning after each matchday, until the next deadline has its forecast, it also makes an early forecast of the next
 gameweeks (pipeline/early_forecast.py), kept apart in data/forecasts_early, and the site is redeployed.
+When the betting odds shown on the site have changed (pipeline/save_odds.py writes data/forecasts/player_odds.json about a day before the
+deadline), the site is redeployed; only once its sync-data.mjs copies that file.
 Before each deploy (refresh or flags refresh) the Onside benchmark CSV for the deadline is rewritten from the forecast
 the site will show (pipeline/export_onside_csv.py -> data/onside/); a failure is logged and changes nothing else.
 Options: --dry-run (report the decision only), --force (run even if already done for this deadline).
@@ -138,6 +140,19 @@ def early_forecast():
     except subprocess.TimeoutExpired:
         log("early forecast timed out")
         return 124
+
+
+def odds_changed():
+    """The site shows the betting odds (its sync-data.mjs copies them) and its copy is not the newest."""
+    try:
+        new, sync = ROOT / "data" / "forecasts" / "player_odds.json", WEB / "scripts" / "sync-data.mjs"
+        if not new.exists() or not sync.exists() or new.name not in sync.read_text(encoding="utf-8"):
+            return False
+        old = WEB / "public" / "data" / new.name
+        return not old.exists() or old.read_bytes() != new.read_bytes()
+    except OSError as e:
+        log(f"odds check failed: {e}")
+        return False
 
 
 def onside_export():
@@ -262,6 +277,11 @@ def main():
             rc_d = deploy()
             record_deploy(state, rc_d, nxt["deadline_time"], now)
             log(f"early forecast for GW{nxt['id']} on the site; deploy rc={rc_d} (logs data/logs/early_forecast.log, deploy.log)")
+            STATE.write_text(json.dumps(state, indent=1))
+        if not dry and odds_changed():
+            rc_d = deploy()
+            record_deploy(state, rc_d, nxt["deadline_time"], now)
+            log(f"betting odds: newer prices on the site; deploy rc={rc_d} (logs data/logs/save_odds.log, deploy.log)")
             STATE.write_text(json.dumps(state, indent=1))
         pending = state.get("deploy_pending")
         last_d = state.get("last_deploy_attempt_utc")

@@ -152,6 +152,10 @@ def main():
         r.run("analysis/47_export_league_table.py", ok_codes=range(-64, 256))
     else:
         print("       league-table simulation failed: league_table.json left as it was")
+    # goals and assists against the betting odds (site page Track record). Not critical, and it buys nothing: gameweeks
+    # without saved prices are left out. The cloud runner has no saved prices, so there it exits 1.
+    if r.run("analysis/113_odds_record.py", ok_codes=range(-64, 256)):
+        print("       record against the odds failed: odds_record.json left as it was")
     if fetch and "--no-elite" not in sys.argv:
         mins = next((sys.argv[i + 1] for i, x in enumerate(sys.argv[:-1]) if x == "--elite-minutes"), "100")
         r.run("pipeline/12_fetch_elite_ownership.py", "--max-minutes", mins, ok_codes=range(-64, 256))

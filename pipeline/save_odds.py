@@ -3,11 +3,12 @@
   save_odds.py [--dry-run]      run hourly by the task "xFPL save odds" (register_save_odds.ps1)
 
 Needed because prices cannot be fetched afterwards without a paid month. Raw responses go to data/raw/odds_api/player (git-ignored) and are
-scored later by analysis/113_odds_record.py. Nothing is published and no model reads them. Up to 20 of the 500 free monthly credits a
+scored later by analysis/113_odds_record.py. After a save, player_odds.py turns them into data/forecasts/player_odds.json for the site's
+Player props page (auto_refresh.py deploys it). No model reads them. Up to 20 of the 500 free monthly credits a
 gameweek: each match is asked for once; one with no prices yet costs nothing and is tried again an hour later. player_odds.KEEP credits are
 always left for the v3 and v4 runs.
 """
-import json, re, sys
+import json, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def main(dry):
     gw, deadline = nxt["id"], PO.when(nxt["deadline_time"])
     if not dry and deadline - now > timedelta(hours=24):
         return
-    fc = json.loads(max((ROOT / "data/forecasts").glob("forecast_*.json"), key=lambda p: p.stem.split("_")[-1]).read_text(encoding="utf8"))
+    newest = max((ROOT / "data/forecasts").glob("forecast_*.json"), key=lambda p: p.stem.split("_")[-1]); fc = json.loads(newest.read_text(encoding="utf8"))
     names = {t["id"]: t["name"] for t in fc["teams"]}; fixtures = [f for f in fc["fixtures"] if f["gw"] == gw]
     start = (deadline - timedelta(hours=24)).strftime("%Y%m%dT%H%M%SZ")
     have = {int(m[2]) for p in KEPT.glob("*.json") for m in [STAMP.fullmatch(p.name)] if m and m[1] >= start}
@@ -53,6 +54,10 @@ def main(dry):
             none.append(f"{names[f['home']]} v {names[f['away']]}"); continue
         p = KEPT / f"{now:%Y%m%dT%H%M%SZ}_{f['id']}.json"; t = p.with_suffix(".tmp"); t.write_text(json.dumps(j), encoding="utf8"); t.replace(p); done += 1
     log(f"GW{gw}: saved {done} of {len(todo)} matches, {left} credits left" + (f"; no prices yet: {', '.join(none)}" if none else ""))
+    if done:
+        r = subprocess.run([sys.executable, str(ROOT / "pipeline/player_odds.py"), "--forecast", str(newest), "--gw", str(gw), "--saved", str(KEPT),
+                            "--out", str(ROOT / "data/forecasts/player_odds.json")], capture_output=True, text=True, timeout=300)
+        log((r.stdout.strip() or "no output").splitlines()[-1] if r.returncode == 0 else f"page file FAILED: {(r.stderr.strip() or r.stdout.strip())[-300:]}")
 
 
 if __name__ == "__main__":
