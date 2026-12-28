@@ -10,6 +10,8 @@ Each check reads FPL's gameweek list (one request, nothing saved). The refresh r
     run picks up FPL's late corrections for the track record;
   * and the deadline is at least an hour away (decision time is the deadline; the forecast gates also refuse it),
   * and no failed attempt in the last 30 minutes (each attempt takes a full FPL snapshot).
+While a match is filled from FPL's own xG (01c, stand-ins), it checks every hour whether the real shot data is out, logs the answer, and if so
+refreshes again when the deadline is more than 8 hours away; the forecast on the site is only remade if it is still the draft.
 It then runs pipeline/weekly_refresh.py --fresh-snapshot. If a source lags (e.g. Understat has not posted the
 last match), the forecast gates fail, nothing is published, and the next check tries again. On success the
 deadline is recorded in data/logs/auto_refresh_state.json, the newest forecast is copied into the website
@@ -155,6 +157,33 @@ def odds_changed():
         return False
 
 
+def standin_in_use():
+    """FPL fixtures filled from FPL's own xG because Core-Insights has no shots for them yet (01c)."""
+    try:
+        f = max((ROOT / "data" / "raw" / "understat_api" / "EPL").glob("*/core_insights_fill.json"), key=lambda p: p.parent.name)
+        return sorted(v["fpl_fixture"] for v in json.loads(f.read_text()).values() if v.get("standin"))
+    except (OSError, ValueError):
+        return []
+
+
+def standin_check(state, now):
+    """Hourly while a stand-in is in use: can it be replaced by the real shot data now? Logs what it finds; never raises."""
+    last = state.get("standin_check_utc")
+    if last and now - datetime.fromisoformat(last.replace("Z", "+00:00")) < timedelta(minutes=55) or not (use := standin_in_use()):
+        return False
+    state["standin_check_utc"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    STATE.write_text(json.dumps(state, indent=1))
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "pipeline" / "01c_fill_from_core_insights.py"), "--standin-ready"], cwd=ROOT,
+                           capture_output=True, text=True, timeout=300, env={**os.environ, "PYTHONUTF8": "1"})
+        what = (r.stdout.strip().splitlines() or ["no answer"])[-1] if r.returncode in (0, 3) else f"check failed (rc={r.returncode}): {r.stderr.strip()[-200:]}"
+        log(f"stand-in check, fixtures {use} on FPL's xG: {what}")
+        return r.returncode == 0
+    except Exception as e:  # noqa: BLE001
+        log(f"stand-in check failed: {e}")
+        return False
+
+
 def onside_export():
     """Write this deadline's Onside benchmark CSV (pipeline/export_onside_csv.py). Never fails the run."""
     try:
@@ -236,6 +265,14 @@ def main():
     checked = prev is None or bool(prev["data_checked"])
     # done = a successful run that already saw FPL's final (data_checked) points for this deadline
     done = done_for and (state.get("done_stage") == "checked" or not checked)
+    if not dry and standin_check(state, now) and done:      # not done: the refresh that is due tries the real data itself
+        tried = state.get("standin_attempt_utc")
+        if deadline - now <= timedelta(hours=8):
+            log("real shot data is out, but the deadline is under 8 hours away: the next gameweek's data steps will use it")
+        elif tried is None or now - datetime.fromisoformat(tried.replace("Z", "+00:00")) >= timedelta(hours=2):
+            state["standin_attempt_utc"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+            log("real shot data is out: refreshing again to replace the stand-in")
+            done = False
     matches_done = False
     if prev is not None and not prev["finished"]:
         fixtures = requests.get(f"https://fantasy.premierleague.com/api/fixtures/?event={prev['id']}",

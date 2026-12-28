@@ -25,7 +25,7 @@ Before moving or renaming any script, search for its file name in `analysis/` an
 `10` rating hyperparameters · `13 --live`, `30` v1 · `49 fit` v2 · `52 fit points`, `52 fit avail` v3 · `55_fit_v4.py` v4 (needs `C:\xfpl\research-venv`)
 
 ## Checks and comparisons, run by hand
-`18` leakage audit · `21` regression check of v1's output · `23` audit of the horizon rows · `33_core_insights_check` Understat stand-in · `50`, `53`, `58` compare v2, v3, v4
+`18` leakage audit · `21` regression check of v1's output · `23` audit of the horizon rows · `33_core_insights_check` Understat stand-in · `63_check_fpl_standin` FPL xG as stand-in for a match without shots · `50`, `53`, `58` compare v2, v3, v4
 with the model before · `45` FPL Bench
 
 ## Finished studies

@@ -107,6 +107,38 @@ def poisson_xpts(lh, la, n=11):
     return 3 * w + d, 3 * (1 - w - d) + d
 
 
+# Stand-in from FPL's own player data, for a finished match Core-Insights has not detailed yet. FPL's xG and xA are Opta's, as
+# Core-Insights' are; it has no shots, chances created or penalties scored, so those are estimated (fitted on 2025-26 by
+# analysis/63_check_fpl_standin.py, which also checks the result against real fills).
+FPL_SHOTS = (-0.1101, 0.0335, 0.0353, 0.8303)      # shots beyond the first, if xG > 0: 1, threat, sqrt(threat), xG
+FPL_CHANCES = (0.0710, -0.4207)                    # chances created: creativity, xA
+FPL_PEN = (0.802, -0.096, 1.953, 0.733)            # logit that a goal with xG >= 0.78 includes a penalty: 1, threat, xG, goals
+OPTA_PEN_XG = 0.7884
+
+
+def fpl_standin(fpl):
+    """(shots, player rows) in Core-Insights' columns, for convert_match, from one fixture's rows of fpl_player_match.csv."""
+    S, P = [], []
+    for r in fpl[fpl.minutes > 0].itertuples():
+        xg, xa, th, cr, goals = float(r.expected_goals), float(r.expected_assists), float(r.threat), float(r.creativity), int(r.goals_scored)
+        z = FPL_PEN[0] + FPL_PEN[1] * th + FPL_PEN[2] * xg + FPL_PEN[3] * goals
+        missed = int(r.penalties_missed)
+        scored = int(goals > 0 and xg - OPTA_PEN_XG * missed >= .78 and z > 0)
+        n = max(goals + missed, 1 + max(0, round(FPL_SHOTS[0] + FPL_SHOTS[1] * th + FPL_SHOTS[2] * th ** .5 + FPL_SHOTS[3] * xg)) if xg > 0 else 0)
+        rest = max(0., xg - OPTA_PEN_XG * (scored + missed))
+        n = max(n, scored + missed + (rest > .02))
+        k = n - scored - missed
+        kinds = [("goal", "penalty", OPTA_PEN_XG)] * scored + [("save", "penalty", OPTA_PEN_XG)] * missed
+        kinds += [("goal" if i < goals - scored else "miss", "regular", rest / k) for i in range(k)]
+        for out, sit, x in kinds:
+            S.append({"player_id": int(r.element), "is_home": bool(r.was_home), "outcome": out, "situation": sit, "xg": x, "minute": 0,
+                      "shot_index": len(S), "start_x": np.nan, "start_y": np.nan, "body_part": "other"})
+        P.append({"player_id": int(r.element), "minutes_played": int(r.minutes), "assists": int(r.assists), "xa": xa,
+                  "chances_created": max(0, round(FPL_CHANCES[0] * cr + FPL_CHANCES[1] * xa))})
+    cols = ["player_id", "is_home", "outcome", "situation", "xg", "minute", "shot_index", "start_x", "start_y", "body_part"]
+    return pd.DataFrame(S, columns=cols), pd.DataFrame(P)
+
+
 def last_us_positions(pms):
     """us_player_id -> most recent Understat starting position (pms: player-match table, any seasons)."""
     s = pms[pms.position.ne("Sub")].sort_values(["season", "match_id"])

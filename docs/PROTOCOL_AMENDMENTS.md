@@ -109,3 +109,13 @@ The defcon form that passed was not the one named in the plan (docs/SUBMODELS_RE
 *Gates.* All of v4's gates apply; five were added (docs/MODEL_V4DC.md), none loosened.
 *Track record.* It continues across the change. The backfill of gameweeks 1 to 16 (next entry) is plain v4, without these parts.
 
+**2026-12-28: FPL's own xG stands in for a match without shot data.**
+*What.* On the owner's decision, a finished match that FPL-Core-Insights has not detailed 12 hours after kick-off is filled from FPL's player data: xG, xA, goals, assists and minutes as
+FPL publishes them (Opta, as Core-Insights), shot counts, chances created and scored penalties estimated (`pipeline/core_insights.py` `fpl_standin`, `01c_fill_from_core_insights.py`).
+At most two matches at a time; more, and the refresh stops as before. No gate was loosened: the match is rated, and validation and all forecast gates apply to it.
+*Why.* Crystal Palace v Arsenal (gameweek 17) had a score but no shots, which stopped every refresh before gameweek 18's deadline.
+*Evidence.* `analysis/63_check_fpl_standin.py`: constants fitted on 2025-26; on the 169 matches of 2026-27 with real shot data, against the real fill: team xG correlation 0.98 (mean 1.71 against 1.69,
+mean difference 0.12), team npxG 0.96, team shots 0.89 (12.9 against 13.9), player xA 0.99. Penalties: 28 of 33 found, 10 false.
+*Temporary.* Every refresh tries the real data first. While a stand-in is in use, `auto_refresh.py` checks for the real data every hour (logged) and refreshes again if the deadline is over 8 hours away; otherwise the next gameweek's refresh replaces the stand-in.
+A stand-in is marked `"standin": "fpl"` in `core_insights_fill.json`. Archived forecasts are not remade.
+

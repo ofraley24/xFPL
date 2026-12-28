@@ -9,7 +9,12 @@ Writes shots/<id>.json, rosters/<id>.json, the match entry in matches.json and b
 each marked "source": "core_insights", and lists every filled match in core_insights_fill.json next to them.
 When Understat is back, 01_fetch_understat.py refetches every listed match and empties the list.
 
+A finished match that Core-Insights still lacks (no shots, or not every goal's shot) STAND_IN_H hours after its kick-off is filled from FPL's own
+xG, xA, goals and minutes instead (core_insights.fpl_standin; owner's decision 2026-12-28, docs/PROTOCOL_AMENDMENTS.md), marked
+"standin": "fpl" in the manifest. At most MAX_STAND_IN of them; more, and the run fails as before. Every run tries the real data first.
+
     python pipeline/01c_fill_from_core_insights.py            # current season
+    python pipeline/01c_fill_from_core_insights.py --standin-ready   # exit 0 if a stand-in can now be replaced by real data, else 3; writes nothing
     python pipeline/01c_fill_from_core_insights.py --dry-run  # report what would be filled
     python pipeline/01c_fill_from_core_insights.py --provisional  # also matches FPL marks finished_provisional
 FPL sets a fixture's `finished` only when the whole gameweek is confirmed, so mid-gameweek every played match is
@@ -31,6 +36,7 @@ from config import RAW_API  # noqa: E402
 
 DATA = CI.DATA
 MANIFEST = "core_insights_fill.json"
+STAND_IN_H, MAX_STAND_IN = 12, 2
 
 
 def current_season():
@@ -45,7 +51,32 @@ def load_manifest(base):
     return json.loads(p.read_text()) if p.exists() else {}
 
 
+def complete(goals_h, goals_a, sj):
+    return sum(x["result"] in ("Goal", "OwnGoal") for x in sj["h"] + sj["a"]) == goals_h + goals_a
+
+
+def standin_ready():
+    """Has Core-Insights posted the shots of a match that is filled from FPL's data?"""
+    us_season, _, ci_season = current_season()
+    todo = [v for v in load_manifest(RAW_API / "EPL" / us_season).values() if v.get("standin")]
+    if not todo:
+        print("no stand-in in use")
+        return False
+    M, S, _ = CI.load_season(ci_season, CI.update_repo(), gws=sorted({v["round"] for v in todo}))
+    for v in todo:
+        m = M[(M.fpl_home == v["home"]) & (M.fpl_away == v["away"])]
+        s = S[S.match_id.isin(m.match_id)] if len(S) else S
+        goals = int(s.outcome.isin(["goal", "ownGoal"]).sum()) if len(s) else 0
+        ok = len(s) > 0 and goals >= v["goals"] - v["own_goals"]      # own goals are often not listed as shots
+        print(f"fixture {v['fpl_fixture']}: {len(s)} shots, {goals} of {v['goals']} goals in Core-Insights" + (", ready" if ok else ""))
+        if ok:
+            return True
+    return False
+
+
 def main():
+    if "--standin-ready" in sys.argv:
+        sys.exit(0 if standin_ready() else 3)
     dry = "--dry-run" in sys.argv
     prov = "--provisional" in sys.argv
     us_season, season, ci_season = current_season()
@@ -91,11 +122,31 @@ def main():
     us_of_code = dict(zip(pcw.code, pcw.us_player_id))
     scale = CI.load_scale()
 
-    filled, missing, unfill = [], [], []
+    filled, missing, unfill, stand = [], [], [], {}
+    # finished (not just provisionally) and kicked off long enough ago
+    old_enough = {int(x["id"]): x for x in fx_done if x.get("finished") and x.get("kickoff_time") and
+                  (datetime.now(timezone.utc) - datetime.fromisoformat(x["kickoff_time"].replace("Z", "+00:00"))).total_seconds() / 3600 >= STAND_IN_H}
+
+    def stand_in(m, f, h, a):
+        """The match from FPL's data, or None if it is too soon or FPL has no xG for it."""
+        q = fpl[fpl.fixture == f]
+        if f not in old_enough or len(stand) >= MAX_STAND_IN or q.expected_goals.astype(float).sum() <= 0 or (q[q.minutes > 0].groupby("was_home").size() < 11).any():
+            return None
+        s, p = CI.fpl_standin(q)
+        r = CI.convert_match(int(m["id"]), m["h"], m["a"], kick_of.get(f, m["datetime"]), None, s, p, q, us_of_code, pos_of_us, name_of_us, scale)
+        gh, ga = int(r[0]["goals"]["h"]), int(r[0]["goals"]["a"])
+        if not complete(gh, ga, r[1]):
+            return None
+        stand[int(m["id"])] = {"standin": "fpl", "round": int(old_enough[f]["event"]), "home": h, "away": a, "goals": gh + ga, "own_goals": int(q.own_goals.sum())}
+        return r
+
     for m, f, h, a in todo:
         cm = ci_of.get((h, a))
         if fpl[fpl.fixture == f].empty:   # FPL tables built from a snapshot taken before the match
             missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f}: no FPL player rows yet)")
+            continue
+        if cm is None and (r := stand_in(m, f, h, a)):
+            filled.append((m, *r, None, f, sum(int(x["player_id"]) >= 90_000_000 for side in "ha" for x in r[2][side].values())))
             continue
         if cm is None:
             missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f})")
@@ -106,8 +157,11 @@ def main():
         n_syn = sum(int(r["player_id"]) >= 90_000_000 for side in "ha" for r in rj[side].values())
         # Core-Insights posts a match's score before its shots: a fill without every goal's shot would give the
         # ratings 0 xG (05_validate_data C5 would stop the run). Leave it for a later run, and undo an earlier fill.
-        g = sum(x["result"] in ("Goal", "OwnGoal") for x in sj["h"] + sj["a"])
-        if g != int(e["goals"]["h"]) + int(e["goals"]["a"]):
+        if not complete(int(e["goals"]["h"]), int(e["goals"]["a"]), sj):
+            if r := stand_in(m, f, h, a):
+                filled.append((m, *r, None, f, sum(int(x["player_id"]) >= 90_000_000 for side in "ha" for x in r[2][side].values())))
+                continue
+            g = sum(x["result"] in ("Goal", "OwnGoal") for x in sj["h"] + sj["a"])
             missing.append(f"{m['h']['title']} v {m['a']['title']} (fixture {f}: shots incomplete, {g} of "
                            f"{int(e['goals']['h']) + int(e['goals']['a'])} goals)")
             if m.get("source") == CI.SOURCE:
@@ -120,6 +174,7 @@ def main():
         print(f"  fill {m['id']} {m['h']['title']} {e['goals']['h']}-{e['goals']['a']} {m['a']['title']}  "
               f"xG {float(e['xG']['h']):.2f}-{float(e['xG']['a']):.2f}  shots {len(sj['h'])}+{len(sj['a'])}  "
               f"roster {len(rj['h'])}+{len(rj['a'])}" + (f"  ({n_syn} players new to Understat)" if n_syn else "")
+              + ("  STAND-IN from FPL's xG (shots estimated): no shot data yet" if int(m["id"]) in stand else "")
               + (f"  (moved: Understat's schedule says {m['datetime']}, played {e['datetime']})" if e["datetime"] != m["datetime"] else ""))
     if dry:
         print("dry run: nothing written")
@@ -138,7 +193,7 @@ def main():
             t = teams[str(e[side]["id"])]
             t["history"] = [x for x in t["history"] if x["date"] not in (hist["date"], was)] + [hist]
             t["history"].sort(key=lambda x: x["date"])
-        manifest[str(e["id"])] = {"ci_match_id": cm.match_id, "fpl_fixture": f, "commit": sha, "filled_utc": now,
+        manifest[str(e["id"])] = {"ci_match_id": cm.match_id if cm is not None else None, **stand.get(int(e["id"]), {}), "fpl_fixture": f, "commit": sha, "filled_utc": now,
                                   "scale": scale, "players_new_to_understat": n_syn}
     for m in unfill:   # back to an unplayed fixture, as Understat lists one
         for side in "ha":
